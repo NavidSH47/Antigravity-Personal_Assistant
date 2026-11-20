@@ -70,26 +70,32 @@ class EntertainmentView extends StatelessWidget {
     );
   }
 
-  Widget _buildMediaChunk(List<MediaItem> items) {
+  Widget _buildSliverMediaSection(List<MediaItem> items) {
     if (isMediaGrid) {
-      return GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 0.65,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+        sliver: SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            childAspectRatio: 0.65,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => _buildMediaCard(items[index], isGrid: true),
+            childCount: items.length,
+          ),
         ),
-        itemCount: items.length,
-        itemBuilder: (context, index) =>
-            _buildMediaCard(items[index], isGrid: true),
       );
     } else {
-      return Column(
-        children: items
-            .map((item) => _buildMediaCard(item, isGrid: false))
-            .toList(),
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => _buildMediaCard(items[index], isGrid: false),
+            childCount: items.length,
+          ),
+        ),
       );
     }
   }
@@ -102,7 +108,7 @@ class EntertainmentView extends StatelessWidget {
   }) {
     return Container(
       key: key,
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 20, 14),
       child: Row(
         children: [
           Icon(icon, size: 14, color: palette.accentPrimary),
@@ -171,6 +177,176 @@ class EntertainmentView extends StatelessWidget {
     );
   }
 
+  Widget _buildCategoryPills() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _buildCategoryPill('all', '✨ All'),
+          const SizedBox(width: 6),
+          _buildCategoryPill('book', '📚 Books'),
+          const SizedBox(width: 6),
+          _buildCategoryPill('tvShow', '📺 TV Shows'),
+          const SizedBox(width: 6),
+          _buildCategoryPill('movie', '🎬 Movies'),
+          const SizedBox(width: 6),
+          _buildCategoryPill('videoGame', '🎮 Video Games'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControlsRow() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          'Tracking ${mediaList.length} Items',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: palette.textMuted,
+          ),
+        ),
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: palette.bgElevated,
+                border: Border.all(color: palette.borderSubtle),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  InkWell(
+                    onTap: () => onToggleViewMode(false),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: !isMediaGrid
+                            ? palette.bgSurface
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        Icons.view_agenda_outlined,
+                        size: 14,
+                        color: !isMediaGrid
+                            ? palette.textMain
+                            : palette.textDim,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => onToggleViewMode(true),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMediaGrid
+                            ? palette.bgSurface
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        Icons.grid_view,
+                        size: 14,
+                        color: isMediaGrid
+                            ? palette.textMain
+                            : palette.textDim,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: mediaSort,
+                dropdownColor: palette.bgElevated,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: palette.textMain,
+                  fontWeight: FontWeight.w600,
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'custom',
+                    child: Text('Recently Added'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'score',
+                    child: Text('Highest Score'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'progress',
+                    child: Text('Most Progress'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'year',
+                    child: Text('Release Year'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'name',
+                    child: Text('Name (A-Z)'),
+                  ),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    onSortChanged(val);
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              onTap: onAddMedia,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: palette.accentPrimary,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  '+ Add',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+      child: Center(
+        child: Text(
+          'No media entries found in this category.',
+          style: TextStyle(
+            fontSize: 12,
+            color: palette.textDim,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final uncompletedItems =
@@ -181,205 +357,65 @@ class EntertainmentView extends StatelessWidget {
 
     return Stack(
       children: [
-        ListView(
+        CustomScrollView(
           controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildCategoryPill('all', '✨ All'),
-                  const SizedBox(width: 6),
-                  _buildCategoryPill('book', '📚 Books'),
-                  const SizedBox(width: 6),
-                  _buildCategoryPill('tvShow', '📺 TV Shows'),
-                  const SizedBox(width: 6),
-                  _buildCategoryPill('movie', '🎬 Movies'),
-                  const SizedBox(width: 6),
-                  _buildCategoryPill('videoGame', '🎮 Video Games'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Tracking ${mediaList.length} Items',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: palette.textMuted,
-                  ),
-                ),
-                Row(
+          slivers: [
+            // Top Controls & Category Pills
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 20, 12),
+                child: Column(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        color: palette.bgElevated,
-                        border: Border.all(color: palette.borderSubtle),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          InkWell(
-                            onTap: () => onToggleViewMode(false),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: !isMediaGrid
-                                    ? palette.bgSurface
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Icon(
-                                Icons.view_agenda_outlined,
-                                size: 14,
-                                color: !isMediaGrid
-                                    ? palette.textMain
-                                    : palette.textDim,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            onTap: () => onToggleViewMode(true),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isMediaGrid
-                                    ? palette.bgSurface
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Icon(
-                                Icons.grid_view,
-                                size: 14,
-                                color: isMediaGrid
-                                    ? palette.textMain
-                                    : palette.textDim,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: mediaSort,
-                        dropdownColor: palette.bgElevated,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: palette.textMain,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'custom',
-                            child: Text('Recently Added'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'score',
-                            child: Text('Highest Score'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'progress',
-                            child: Text('Most Progress'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'year',
-                            child: Text('Release Year'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'name',
-                            child: Text('Name (A-Z)'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            onSortChanged(val);
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      onTap: onAddMedia,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: palette.accentPrimary,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          '+ Add',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black,
-                          ),
-                        ),
-                      ),
-                    ),
+                    _buildCategoryPills(),
+                    const SizedBox(height: 12),
+                    _buildControlsRow(),
                   ],
                 ),
-              ],
+              ),
             ),
-            const SizedBox(height: 12),
+
+            // Empty State (if mediaList is empty)
             if (mediaList.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                child: Center(
-                  child: Text(
-                    'No media entries found in this category.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.textDim,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ),
-              )
+              SliverToBoxAdapter(child: _buildEmptyState())
             else ...[
-              // Uncompleted Section
+              // --- UNCOMPLETED / ACTIVE SECTION ---
               if (uncompletedItems.isNotEmpty) ...[
-                KeyedSubtree(
+                SliverToBoxAdapter(
                   key: activeMediaKey,
                   child: const SizedBox.shrink(),
                 ),
-                _buildMediaChunk(uncompletedItems),
+                _buildSliverMediaSection(uncompletedItems),
               ],
 
-              // On-Hold Section
+              // --- ON-HOLD SECTION ---
               if (onHoldItems.isNotEmpty) ...[
-                _buildSectionDivider(
-                  key: onHoldMediaKey,
-                  title: 'On-Hold',
-                  icon: Icons.pause_circle_outline,
-                  count: onHoldItems.length,
+                SliverToBoxAdapter(
+                  child: _buildSectionDivider(
+                    key: onHoldMediaKey,
+                    title: 'On-Hold',
+                    icon: Icons.pause_circle_outline,
+                    count: onHoldItems.length,
+                  ),
                 ),
-                _buildMediaChunk(onHoldItems),
+                _buildSliverMediaSection(onHoldItems),
               ],
 
-              // Finished Section
+              // --- FINISHED SECTION ---
               if (finishedItems.isNotEmpty) ...[
-                _buildSectionDivider(
-                  key: finishedMediaKey,
-                  title: 'Finished',
-                  icon: Icons.check_circle_outline,
-                  count: finishedItems.length,
+                SliverToBoxAdapter(
+                  child: _buildSectionDivider(
+                    key: finishedMediaKey,
+                    title: 'Finished',
+                    icon: Icons.check_circle_outline,
+                    count: finishedItems.length,
+                  ),
                 ),
-                _buildMediaChunk(finishedItems),
+                _buildSliverMediaSection(finishedItems),
               ],
+
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 16),
+              ),
             ],
           ],
         ),

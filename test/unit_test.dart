@@ -28,6 +28,7 @@ import 'package:nsh_assistant/services/media_info_fetch_service.dart';
 import 'package:nsh_assistant/services/storage_service.dart';
 import 'package:nsh_assistant/widgets/settings_drawer.dart';
 import 'package:nsh_assistant/widgets/fast_scroll_rail.dart';
+import 'package:nsh_assistant/screens/entertainment_view.dart';
 import 'package:nsh_assistant/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -2530,6 +2531,227 @@ void main() {
         // Switch back to daily pulse
         await tester.tap(find.text('📝 Daily Pulse'));
         await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    });
+
+    group('26. Version 2.6.2 SDD Verification Suite: Native Slivers & FastScroll Geometry Stabilization', () {
+      final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+      testWidgets('1. EntertainmentView uses CustomScrollView and native SliverGrid, eliminating nested GridView', (tester) async {
+        final controller = ScrollController();
+        final activeKey = GlobalKey();
+        final onHoldKey = GlobalKey();
+        final finishedKey = GlobalKey();
+
+        final items = [
+          MediaItem(id: 'm1', title: 'Movie 1', type: MediaType.movie, releaseYear: 2020, progressTotal: 120, progressCurrent: 60),
+          MediaItem(id: 'm2', title: 'Movie 2', type: MediaType.movie, releaseYear: 2021, progressTotal: 100, progressCurrent: 30),
+        ];
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EntertainmentView(
+              palette: palette,
+              mediaList: items,
+              mediaFilter: 'all',
+              mediaSort: 'custom',
+              isMediaGrid: true,
+              scrollController: controller,
+              activeMediaKey: activeKey,
+              onHoldMediaKey: onHoldKey,
+              finishedMediaKey: finishedKey,
+              onFilterChanged: (_) {},
+              onSortChanged: (_) {},
+              onToggleViewMode: (_) {},
+              onAddMedia: () {},
+              onToggleOnHold: (_, _) {},
+              onUpdateProgress: (_) {},
+              onEditCover: (_) {},
+              onScheduleToday: (_) {},
+              onEditNotes: (_) {},
+              onEditLabels: (_) {},
+              onEditMedia: (_) {},
+              onDeleteMedia: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // Must use CustomScrollView as the scroll viewport
+        expect(find.byType(CustomScrollView), findsOneWidget);
+        // Must use native SliverGrid
+        expect(find.byType(SliverGrid), findsOneWidget);
+        // Nested BoxScrollView GridView must be completely eliminated
+        expect(find.byType(GridView), findsNothing);
+
+        // Verify grid delegate configuration
+        final sliverGrid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+        final gridDelegate = sliverGrid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+        expect(gridDelegate.crossAxisCount, 2);
+        expect(gridDelegate.childAspectRatio, 0.65);
+        expect(gridDelegate.crossAxisSpacing, 10);
+        expect(gridDelegate.mainAxisSpacing, 10);
+      });
+
+      testWidgets('2. EntertainmentView uses SliverList in list mode with zero nested shrinkwrap', (tester) async {
+        final controller = ScrollController();
+        final activeKey = GlobalKey();
+        final onHoldKey = GlobalKey();
+        final finishedKey = GlobalKey();
+
+        final items = [
+          MediaItem(id: 'm1', title: 'Book 1', type: MediaType.book, releaseYear: 2019, progressTotal: 300, progressCurrent: 150),
+        ];
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EntertainmentView(
+              palette: palette,
+              mediaList: items,
+              mediaFilter: 'all',
+              mediaSort: 'custom',
+              isMediaGrid: false,
+              scrollController: controller,
+              activeMediaKey: activeKey,
+              onHoldMediaKey: onHoldKey,
+              finishedMediaKey: finishedKey,
+              onFilterChanged: (_) {},
+              onSortChanged: (_) {},
+              onToggleViewMode: (_) {},
+              onAddMedia: () {},
+              onToggleOnHold: (_, _) {},
+              onUpdateProgress: (_) {},
+              onEditCover: (_) {},
+              onScheduleToday: (_) {},
+              onEditNotes: (_) {},
+              onEditLabels: (_) {},
+              onEditMedia: (_) {},
+              onDeleteMedia: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CustomScrollView), findsOneWidget);
+        expect(find.byType(SliverList), findsOneWidget);
+        expect(find.byType(SliverGrid), findsNothing);
+        expect(find.byType(GridView), findsNothing);
+      });
+
+      testWidgets('3. EntertainmentView partitions Active, On-Hold, and Finished into distinct sliver sections', (tester) async {
+        final controller = ScrollController();
+        final activeKey = GlobalKey();
+        final onHoldKey = GlobalKey();
+        final finishedKey = GlobalKey();
+
+        final items = [
+          MediaItem(id: 'm1', title: 'Active Book', type: MediaType.book, releaseYear: 2022, progressTotal: 120, progressCurrent: 50),
+          MediaItem(id: 'm2', title: 'OnHold Book', type: MediaType.book, releaseYear: 2023, progressTotal: 10, progressCurrent: 2, isOnHold: true),
+          MediaItem(id: 'm3', title: 'Finished Book', type: MediaType.book, releaseYear: 2024, progressTotal: 100, progressCurrent: 100),
+        ];
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EntertainmentView(
+              palette: palette,
+              mediaList: items,
+              mediaFilter: 'all',
+              mediaSort: 'custom',
+              isMediaGrid: false,
+              scrollController: controller,
+              activeMediaKey: activeKey,
+              onHoldMediaKey: onHoldKey,
+              finishedMediaKey: finishedKey,
+              onFilterChanged: (_) {},
+              onSortChanged: (_) {},
+              onToggleViewMode: (_) {},
+              onAddMedia: () {},
+              onToggleOnHold: (_, _) {},
+              onUpdateProgress: (_) {},
+              onEditCover: (_) {},
+              onScheduleToday: (_) {},
+              onEditNotes: (_) {},
+              onEditLabels: (_) {},
+              onEditMedia: (_) {},
+              onDeleteMedia: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final customScrollView = tester.widget<CustomScrollView>(find.byType(CustomScrollView));
+        // Verify slivers structure contains all sections
+        expect(customScrollView.slivers.length, greaterThanOrEqualTo(5));
+
+        // Check On-Hold section divider exists in view
+        expect(find.text('On-Hold'), findsOneWidget);
+
+        // Scroll down to bring Finished section into view
+        controller.jumpTo(300);
+        await tester.pump();
+        expect(find.text('Finished'), findsOneWidget);
+      });
+
+      testWidgets('4. FastScrollRail drag scrubbing and scroll extent invariance verification', (tester) async {
+        final controller = ScrollController();
+        final items = List.generate(
+          15,
+          (i) => MediaItem(id: 'item_$i', title: 'Book $i', type: MediaType.book, releaseYear: 2020 + i, progressTotal: 100, progressCurrent: 50),
+        );
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EntertainmentView(
+              palette: palette,
+              mediaList: items,
+              mediaFilter: 'all',
+              mediaSort: 'custom',
+              isMediaGrid: false,
+              scrollController: controller,
+              activeMediaKey: GlobalKey(),
+              onHoldMediaKey: GlobalKey(),
+              finishedMediaKey: GlobalKey(),
+              onFilterChanged: (_) {},
+              onSortChanged: (_) {},
+              onToggleViewMode: (_) {},
+              onAddMedia: () {},
+              onToggleOnHold: (_, _) {},
+              onUpdateProgress: (_) {},
+              onEditCover: (_) {},
+              onScheduleToday: (_) {},
+              onEditNotes: (_) {},
+              onEditLabels: (_) {},
+              onEditMedia: (_) {},
+              onDeleteMedia: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // Extent at offset 0
+        final initialMax = controller.position.maxScrollExtent;
+        expect(initialMax, greaterThan(0));
+
+        // Scroll down
+        controller.jumpTo(150);
+        await tester.pump();
+        final scrolledMax = controller.position.maxScrollExtent;
+
+        // Invariant maxScrollExtent: must remain identical across scroll positions!
+        expect(scrolledMax, equals(initialMax));
+
+        // Scroll further down
+        controller.jumpTo(300);
+        await tester.pump();
+        final furtherScrolledMax = controller.position.maxScrollExtent;
+        expect(furtherScrolledMax, equals(initialMax));
+
+        // Drag on FastScrollRail
+        final railFinder = find.byType(FastScrollRail);
+        expect(railFinder, findsOneWidget);
+        await tester.drag(railFinder, const Offset(0, 100));
+        await tester.pump();
         expect(tester.takeException(), isNull);
       });
     });

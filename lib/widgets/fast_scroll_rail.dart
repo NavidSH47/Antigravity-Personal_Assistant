@@ -119,13 +119,13 @@ class _FastScrollRailState extends State<FastScrollRail>
       final position = widget.controller.position;
       if (!position.hasContentDimensions) return;
       final max = position.maxScrollExtent;
+      if (max <= 0) return;
+
       final fraction =
           ((localY - _thumbHeight / 2) / (totalHeight - _thumbHeight))
               .clamp(0.0, 1.0);
 
-      if (max > 0) {
-        widget.controller.jumpTo(fraction * max);
-      }
+      widget.controller.jumpTo((fraction * max).clamp(0.0, max));
 
       setState(() {
         _isDragging = true;
