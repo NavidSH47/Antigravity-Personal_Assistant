@@ -295,7 +295,9 @@ class MediaLabelsModal {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                       onPressed: () {
-                        onDone(selected);
+                        final sorted = List<String>.from(selected)
+                          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+                        onDone(sorted);
                         Navigator.pop(modalCtx);
                       },
                       child: const Text('Done', style: TextStyle(fontWeight: FontWeight.bold)),

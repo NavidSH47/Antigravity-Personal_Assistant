@@ -29,6 +29,12 @@ import 'package:nsh_assistant/services/storage_service.dart';
 import 'package:nsh_assistant/widgets/settings_drawer.dart';
 import 'package:nsh_assistant/widgets/fast_scroll_rail.dart';
 import 'package:nsh_assistant/screens/entertainment_view.dart';
+import 'package:nsh_assistant/dialogs/media/add_media_dialog.dart';
+import 'package:nsh_assistant/dialogs/media/media_labels_modal.dart';
+import 'package:nsh_assistant/dialogs/media/edit_media_notes_dialog.dart';
+import 'dart:async';
+import 'package:nsh_assistant/widgets/rtl_aware_text_field.dart';
+import 'package:nsh_assistant/services/wikipedia_service.dart';
 import 'package:nsh_assistant/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -87,6 +93,16 @@ void main() {
       expect(book.progressPercent, 57);
       expect(book.metricUnit, 'Pages');
       expect(book.metricDisplay, 'Pages: 172 / 303');
+
+      final movie = MediaItem(
+        id: 'm1',
+        type: MediaType.movie,
+        title: 'Inception',
+        releaseYear: 2010,
+        progressCurrent: 45,
+        progressTotal: 148,
+      );
+      expect(movie.metricDisplay, 'Minutes: 45 / 148');
     });
 
     test('Zero total avoids division by zero', () {
@@ -1199,8 +1215,9 @@ void main() {
       expect(find.text('Cyberpunk 2077'), findsOneWidget);
       expect(find.text('RPG'), findsOneWidget);
       expect(find.text('Sci-Fi'), findsOneWidget);
+      expect(find.text('🎮 2020'), findsOneWidget);
       expect(find.text('📝 Finished Phantom Liberty expansion.'), findsOneWidget);
-      expect(find.text('+ Update'), findsOneWidget);
+      expect(find.text('+ Update'), findsNothing);
       expect(find.text('Schedule Today'), findsOneWidget);
     });
   });
@@ -1851,8 +1868,8 @@ void main() {
         ),
       );
 
-      // Verify "Completed" indicator is displayed instead of "Schedule Today"
-      expect(find.text('Completed'), findsOneWidget);
+      // Verify "Finished" indicator is displayed instead of "Schedule Today"
+      expect(find.text('Finished'), findsOneWidget);
       expect(find.text('Schedule Today'), findsNothing);
       expect(scheduleTapped, isFalse);
       expect(find.text('Done'), findsOneWidget); // Cover overlay badge
@@ -1899,8 +1916,8 @@ void main() {
         ),
       );
 
-      // In grid view, "Completed" badge replaces "Schedule"
-      expect(find.text('Completed'), findsOneWidget);
+      // In grid view, "Finished" badge replaces "Schedule"
+      expect(find.text('Finished'), findsOneWidget);
       expect(find.text('Schedule'), findsNothing);
       expect(find.text('Done'), findsOneWidget); // Cover badge
 
@@ -2684,13 +2701,16 @@ void main() {
         // Verify slivers structure contains all sections
         expect(customScrollView.slivers.length, greaterThanOrEqualTo(5));
 
+        // Check Active section divider exists in view
+        expect(find.descendant(of: find.byKey(activeKey), matching: find.text('Active')), findsOneWidget);
+
         // Check On-Hold section divider exists in view
-        expect(find.text('On-Hold'), findsOneWidget);
+        expect(find.descendant(of: find.byKey(onHoldKey), matching: find.text('On-Hold')), findsOneWidget);
 
         // Scroll down to bring Finished section into view
         controller.jumpTo(300);
         await tester.pump();
-        expect(find.text('Finished'), findsOneWidget);
+        expect(find.descendant(of: find.byKey(finishedKey), matching: find.text('Finished')), findsOneWidget);
       });
 
       testWidgets('4. FastScrollRail drag scrubbing and scroll extent invariance verification', (tester) async {
@@ -2753,6 +2773,1014 @@ void main() {
         await tester.drag(railFinder, const Offset(0, 100));
         await tester.pump();
         expect(tester.takeException(), isNull);
+      });
+    });
+
+    group('27. Media Card UI Improvements & Category Filter Pre-selection', () {
+      final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+      testWidgets('Score badge and progress indicator trigger onUpdateProgress; + Update button removed in list mode', (tester) async {
+        bool updateCalled = false;
+        final item = MediaItem(
+          id: 'm1',
+          type: MediaType.book,
+          title: 'The Hobbit',
+          releaseYear: 1937,
+          progressTotal: 300,
+          progressCurrent: 150,
+          score: 9.0,
+        );
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              item: item,
+              palette: palette,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () => updateCalled = true,
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // 1. "+ Update" button is removed
+        expect(find.text('+ Update'), findsNothing);
+
+        // 2. Score badge functions as button to open update tab
+        expect(find.text('⭐ 9.0 / 10'), findsOneWidget);
+        await tester.tap(find.text('⭐ 9.0 / 10'));
+        await tester.pump();
+        expect(updateCalled, isTrue);
+
+        // 3. Progress indicator functions as button to open update tab
+        updateCalled = false;
+        expect(find.text('Pages: 150 / 300'), findsOneWidget);
+        await tester.tap(find.text('Pages: 150 / 300'));
+        await tester.pump();
+        expect(updateCalled, isTrue);
+      });
+
+      testWidgets('Score badge and progress indicator trigger onUpdateProgress; + Update button removed in grid mode', (tester) async {
+        bool updateCalled = false;
+        final item = MediaItem(
+          id: 'm1_grid',
+          type: MediaType.book,
+          title: 'The Hobbit',
+          releaseYear: 1937,
+          progressTotal: 300,
+          progressCurrent: 150,
+          score: 9.0,
+        );
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 450,
+              child: MediaCard(
+                item: item,
+                palette: palette,
+                isGrid: true,
+                onToggleOnHold: (_) {},
+                onUpdateProgress: () => updateCalled = true,
+                onEditCover: () {},
+                onScheduleToday: () {},
+                onEditNotes: () {},
+                onEditLabels: () {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // 1. "+ Update" button is removed
+        expect(find.text('+ Update'), findsNothing);
+
+        // 2. Score badge tap opens update
+        await tester.tap(find.text('⭐ 9.0 / 10'));
+        await tester.pump();
+        expect(updateCalled, isTrue);
+
+        // 3. Progress indicator tap opens update
+        updateCalled = false;
+        await tester.tap(find.text('Pages: 150 / 300'));
+        await tester.pump();
+        expect(updateCalled, isTrue);
+      });
+
+      testWidgets('On-Hold media displays On-Hold cover badge with pause icon', (tester) async {
+        final onHoldItem = MediaItem(
+          id: 'm2',
+          type: MediaType.movie,
+          title: 'Inception',
+          releaseYear: 2010,
+          progressTotal: 148,
+          progressCurrent: 60,
+          isOnHold: true,
+        );
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              item: onHoldItem,
+              palette: palette,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // Cover badge with "On-Hold" and pause icon
+        expect(find.text('On-Hold'), findsOneWidget);
+        expect(find.byIcon(Icons.pause), findsOneWidget);
+        // "Done" should not be on an on-hold item
+        expect(find.text('Done'), findsNothing);
+      });
+
+      testWidgets('Completed media displays Finished instead of Completed in tile', (tester) async {
+        final doneItem = MediaItem(
+          id: 'm3',
+          type: MediaType.tvShow,
+          title: 'Breaking Bad',
+          releaseYear: 2008,
+          progressTotal: 62,
+          progressCurrent: 62,
+        );
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              item: doneItem,
+              palette: palette,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // Tile badge must say "Finished"
+        expect(find.text('Finished'), findsOneWidget);
+        // Cover badge has "Done"
+        expect(find.text('Done'), findsOneWidget);
+        // The word "Completed" must not appear in the tile
+        expect(find.text('Completed'), findsNothing);
+      });
+
+      testWidgets('AddMediaDialog pre-selects category according to initialType', (tester) async {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  AddMediaDialog.show(
+                    context: context,
+                    palette: palette,
+                    activeLabels: [],
+                    mediaItems: [],
+                    initialType: MediaType.movie,
+                    onMediaAdded: (_) {},
+                    onLabelPermanentlyDeleted: (_) {},
+                    onLabelCreated: (_) {},
+                  );
+                },
+                child: const Text('Open Movie Dialog'),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Movie Dialog'));
+        await tester.pumpAndSettle();
+
+        // Category dropdown should have '🎬 Movie' pre-selected
+        expect(find.text('🎬 Movie'), findsOneWidget);
+        // And the total units label should be 'Total Minutes'
+        expect(find.text('Total Minutes'), findsOneWidget);
+      });
+
+      testWidgets('AddMediaDialog pre-selects Game and Series properly', (tester) async {
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () {
+                  AddMediaDialog.show(
+                    context: context,
+                    palette: palette,
+                    activeLabels: [],
+                    mediaItems: [],
+                    initialType: MediaType.videoGame,
+                    onMediaAdded: (_) {},
+                    onLabelPermanentlyDeleted: (_) {},
+                    onLabelCreated: (_) {},
+                  );
+                },
+                child: const Text('Open Game Dialog'),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Game Dialog'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('🎮 Game'), findsOneWidget);
+        expect(find.text('Total Chapters / Missions'), findsOneWidget);
+      });
+    });
+
+    group('28. Series/Games Renaming, Label Alphabetical Sorting, Full-Screen Cover, Active Section Divider', () {
+      final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+      testWidgets('EntertainmentView category pills display Series and Games', (tester) async {
+        final controller = ScrollController();
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EntertainmentView(
+              palette: palette,
+              mediaList: const [],
+              mediaFilter: 'all',
+              mediaSort: 'custom',
+              isMediaGrid: false,
+              scrollController: controller,
+              activeMediaKey: GlobalKey(),
+              onHoldMediaKey: GlobalKey(),
+              finishedMediaKey: GlobalKey(),
+              onFilterChanged: (_) {},
+              onSortChanged: (_) {},
+              onToggleViewMode: (_) {},
+              onAddMedia: () {},
+              onToggleOnHold: (_, _) {},
+              onUpdateProgress: (_) {},
+              onEditCover: (_) {},
+              onScheduleToday: (_) {},
+              onEditNotes: (_) {},
+              onEditLabels: (_) {},
+              onEditMedia: (_) {},
+              onDeleteMedia: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.text('📺 Series'), findsOneWidget);
+        expect(find.text('🎮 Games'), findsOneWidget);
+        expect(find.text('📺 TV Shows'), findsNothing);
+        expect(find.text('🎮 Video Games'), findsNothing);
+      });
+
+      testWidgets('MediaLabelsModal sorts selected labels alphabetically on Done', (tester) async {
+        List<String> result = [];
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () {
+                  MediaLabelsModal.showSelection(
+                    context: ctx,
+                    palette: palette,
+                    activeLabels: ['Zeta', 'Alpha', 'Beta'],
+                    mediaItems: const [],
+                    initialSelected: const ['Zeta', 'Beta', 'Alpha'],
+                    onDone: (sorted) {
+                      result = sorted;
+                    },
+                    onLabelPermanentlyDeleted: (_) {},
+                    onLabelCreated: (_) {},
+                  );
+                },
+                child: const Text('Open Modal'),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Modal'));
+        await tester.pumpAndSettle();
+
+        // Tap Done button
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+
+        expect(result, equals(['Alpha', 'Beta', 'Zeta']));
+      });
+
+      testWidgets('Active section divider renders label, icon, and counter in EntertainmentView', (tester) async {
+        final controller = ScrollController();
+        final activeKey = GlobalKey();
+        final items = [
+          MediaItem(id: '1', title: 'Active Show', type: MediaType.tvShow, releaseYear: 2024, progressTotal: 10, progressCurrent: 2),
+          MediaItem(id: '2', title: 'Active Game', type: MediaType.videoGame, releaseYear: 2024, progressTotal: 20, progressCurrent: 5),
+        ];
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: EntertainmentView(
+              palette: palette,
+              mediaList: items,
+              mediaFilter: 'all',
+              mediaSort: 'custom',
+              isMediaGrid: false,
+              scrollController: controller,
+              activeMediaKey: activeKey,
+              onHoldMediaKey: GlobalKey(),
+              finishedMediaKey: GlobalKey(),
+              onFilterChanged: (_) {},
+              onSortChanged: (_) {},
+              onToggleViewMode: (_) {},
+              onAddMedia: () {},
+              onToggleOnHold: (_, _) {},
+              onUpdateProgress: (_) {},
+              onEditCover: (_) {},
+              onScheduleToday: (_) {},
+              onEditNotes: (_) {},
+              onEditLabels: (_) {},
+              onEditMedia: (_) {},
+              onDeleteMedia: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.descendant(of: find.byKey(activeKey), matching: find.text('Active')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(activeKey), matching: find.text('2')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(activeKey), matching: find.byIcon(Icons.play_circle_outline)), findsOneWidget);
+      });
+
+      testWidgets('Clicking media cover opens full screen viewer; Edit Cover button remains functional', (tester) async {
+        bool editCoverCalled = false;
+        final item = MediaItem(
+          id: '1',
+          title: 'Full Screen Cover Test',
+          type: MediaType.movie,
+          releaseYear: 2024,
+          progressTotal: 120,
+          progressCurrent: 60,
+          coverUrl: 'https://example.com/poster.jpg',
+        );
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              palette: palette,
+              item: item,
+              isGrid: false,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {
+                editCoverCalled = true;
+              },
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+              onEditMedia: () {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // 1. Tapping Edit Cover triggers onEditCover and does not open full screen dialog
+        await tester.tap(find.text('Edit Cover'));
+        await tester.pumpAndSettle();
+        expect(editCoverCalled, isTrue);
+        expect(find.byType(InteractiveViewer), findsNothing);
+
+        // 2. Tapping the cover box (above Edit Cover) opens full screen InteractiveViewer
+        final coverFinder = find.byKey(const ValueKey('media_cover_click'));
+        await tester.tap(coverFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        expect(find.text('Full Screen Cover Test'), findsWidgets);
+
+        // 3. Tapping close button dismisses dialog
+        await tester.tap(find.byIcon(Icons.close).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsNothing);
+      });
+
+      test('Sorting by Most Progress sorts equal percentages and 100% finished by their numbers descending', () {
+        // Equal 50% progress items with different scales: 5/10, 50/100, 1/2
+        final itemA = MediaItem(id: 'a', title: 'A 5/10', type: MediaType.book, releaseYear: 2024, progressCurrent: 5, progressTotal: 10);
+        final itemB = MediaItem(id: 'b', title: 'B 50/100', type: MediaType.book, releaseYear: 2024, progressCurrent: 50, progressTotal: 100);
+        final itemC = MediaItem(id: 'c', title: 'C 1/2', type: MediaType.book, releaseYear: 2024, progressCurrent: 1, progressTotal: 2);
+        final itemD = MediaItem(id: 'd', title: 'D 80/100', type: MediaType.book, releaseYear: 2024, progressCurrent: 80, progressTotal: 100);
+
+        final list = [itemA, itemC, itemB, itemD];
+        list.sort((a, b) {
+          final cmpPercent = b.progressPercent.compareTo(a.progressPercent);
+          if (cmpPercent != 0) return cmpPercent;
+          final cmpCurrent = b.progressCurrent.compareTo(a.progressCurrent);
+          if (cmpCurrent != 0) return cmpCurrent;
+          return b.progressTotal.compareTo(a.progressTotal);
+        });
+
+        // 80% comes first, then 50% sorted by numbers: 50/100, then 5/10, then 1/2
+        expect(list.map((m) => m.title).toList(), [
+          'D 80/100',
+          'B 50/100',
+          'A 5/10',
+          'C 1/2',
+        ]);
+
+        // Finished items (100%)
+        final fin10 = MediaItem(id: 'f1', title: 'Finished 10/10', type: MediaType.tvShow, releaseYear: 2024, progressCurrent: 10, progressTotal: 10);
+        final fin500 = MediaItem(id: 'f2', title: 'Finished 500/500', type: MediaType.book, releaseYear: 2024, progressCurrent: 500, progressTotal: 500);
+        final fin120 = MediaItem(id: 'f3', title: 'Finished 120/120', type: MediaType.movie, releaseYear: 2024, progressCurrent: 120, progressTotal: 120);
+
+        final finishedList = [fin10, fin500, fin120];
+        finishedList.sort((a, b) {
+          final cmpPercent = b.progressPercent.compareTo(a.progressPercent);
+          if (cmpPercent != 0) return cmpPercent;
+          final cmpCurrent = b.progressCurrent.compareTo(a.progressCurrent);
+          if (cmpCurrent != 0) return cmpCurrent;
+          return b.progressTotal.compareTo(a.progressTotal);
+        });
+
+        expect(finishedList.map((m) => m.title).toList(), [
+          'Finished 500/500',
+          'Finished 120/120',
+          'Finished 10/10',
+        ]);
+      });
+    });
+
+    group('29. Media Description Inline Accordion & Enlarged Notes Dialog', () {
+      final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+      testWidgets('Short note (<= 3 lines) renders edit pencil without Read more button; tapping note opens editor', (tester) async {
+        bool editNotesCalled = false;
+        final item = MediaItem(
+          id: 'short_note',
+          type: MediaType.book,
+          title: 'Short Note Book',
+          releaseYear: 2024,
+          personalNotes: 'Short description.',
+          progressCurrent: 10,
+          progressTotal: 100,
+        );
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              palette: palette,
+              item: item,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {
+                editNotesCalled = true;
+              },
+              onEditLabels: () {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.text('📝 Short description.'), findsOneWidget);
+        expect(find.byKey(const ValueKey('edit_notes_icon_btn')), findsOneWidget);
+        expect(find.byKey(const ValueKey('notes_read_more_btn')), findsNothing);
+
+        // Tapping text calls edit notes directly
+        await tester.tap(find.text('📝 Short description.'));
+        await tester.pumpAndSettle();
+        expect(editNotesCalled, isTrue);
+
+        // Reset and test tapping edit pencil
+        editNotesCalled = false;
+        await tester.tap(find.byKey(const ValueKey('edit_notes_icon_btn')));
+        await tester.pumpAndSettle();
+        expect(editNotesCalled, isTrue);
+      });
+
+      testWidgets('Long note (> 3 lines) renders Read more toggle; expands and collapses inline; pencil edits', (tester) async {
+        bool editNotesCalled = false;
+        final longNote = 'Line 1: In the beginning of the great sci-fi epic.\n'
+            'Line 2: The spice must flow across all desert sand.\n'
+            'Line 3: Houses collide in tremendous political intrigue.\n'
+            'Line 4: A mysterious savior arises among the Fremen people.\n'
+            'Line 5: Destiny unfolds across Arrakis and deep space.';
+
+        final item = MediaItem(
+          id: 'long_note',
+          type: MediaType.movie,
+          title: 'Dune: Part Two',
+          releaseYear: 2024,
+          personalNotes: longNote,
+          progressCurrent: 60,
+          progressTotal: 166,
+        );
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MediaCard(
+                palette: palette,
+                item: item,
+                onToggleOnHold: (_) {},
+                onUpdateProgress: () {},
+                onEditCover: () {},
+                onScheduleToday: () {},
+                onEditNotes: () {
+                  editNotesCalled = true;
+                },
+                onEditLabels: () {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        // 1. Initially truncated: Read more is visible
+        expect(find.byKey(const ValueKey('notes_read_more_btn')), findsOneWidget);
+        expect(find.text('Read more'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_more), findsOneWidget);
+
+        // 2. Tapping Read more expands inline: shows Read less
+        await tester.tap(find.byKey(const ValueKey('notes_read_more_btn')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Read less'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_less), findsOneWidget);
+        expect(editNotesCalled, isFalse);
+
+        // 3. Tapping Read less collapses it back
+        await tester.tap(find.byKey(const ValueKey('notes_read_more_btn')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Read more'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_more), findsOneWidget);
+
+        // 4. Tapping edit pencil calls onEditNotes
+        await tester.tap(find.byKey(const ValueKey('edit_notes_icon_btn')));
+        await tester.pumpAndSettle();
+        expect(editNotesCalled, isTrue);
+      });
+
+      testWidgets('EditMediaNotesDialog renders media emoji, title, enlarged 8-16 line text field, and saves notes', (tester) async {
+        String? savedResult;
+        final item = MediaItem(
+          id: 'dlg_test',
+          type: MediaType.movie,
+          title: 'Dune: Part Two',
+          releaseYear: 2024,
+          personalNotes: 'Initial movie review notes',
+          progressCurrent: 30,
+          progressTotal: 160,
+        );
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => ElevatedButton(
+                onPressed: () {
+                  EditMediaNotesDialog.show(
+                    context: ctx,
+                    palette: palette,
+                    item: item,
+                    onNotesSaved: (res) {
+                      savedResult = res;
+                    },
+                  );
+                },
+                child: const Text('Open Dialog'),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Open Dialog'));
+        await tester.pumpAndSettle();
+
+        // Verify title with emoji and item title
+        expect(find.text('Edit Notes · Dune: Part Two'), findsOneWidget);
+        expect(find.text('🎬'), findsOneWidget);
+
+        // Verify RtlAwareTextField configuration with minLines 8 and maxLines 16
+        final textField = tester.widget<RtlAwareTextField>(find.byType(RtlAwareTextField));
+        expect(textField.minLines, 8);
+        expect(textField.maxLines, 16);
+
+        // Enter new text and save
+        await tester.enterText(find.byType(TextField), 'updated notes for dune');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+
+        expect(savedResult, 'Updated notes for dune');
+      });
+    });
+
+    group('30. Media Title Wikipedia Hyperlink & Lookup Service', () {
+      final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+      test('WikipediaService resolves direct standard hit and skips disambiguation', () async {
+        final mockClient = MockClient((request) async {
+          final url = request.url.toString();
+          if (url.contains('/api/rest_v1/page/summary/Inception')) {
+            return http.Response(
+              jsonEncode({
+                'type': 'standard',
+                'title': 'Inception',
+                'description': '2010 film by Christopher Nolan',
+                'content_urls': {
+                  'desktop': {'page': 'https://en.wikipedia.org/wiki/Inception'}
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          } else if (url.contains('/api/rest_v1/page/summary/Severance')) {
+            return http.Response(
+              jsonEncode({
+                'type': 'disambiguation',
+                'title': 'Severance',
+                'description': 'Topics referred to by the same term',
+                'content_urls': {
+                  'desktop': {'page': 'https://en.wikipedia.org/wiki/Severance'}
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          } else if (url.contains('/w/api.php') &&
+              request.url.queryParameters['gsrsearch'] == 'Severance TV series') {
+            return http.Response(
+              jsonEncode({
+                'query': {
+                  'pages': [
+                    {
+                      'index': 2,
+                      'title': 'Music of Severance',
+                      'description': 'Soundtrack for the Apple TV+ television series',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Music_of_Severance',
+                    },
+                    {
+                      'index': 1,
+                      'title': 'Severance (TV series)',
+                      'description': 'American television series (2022–present)',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Severance_(TV_series)',
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('Not Found', 404);
+        });
+
+        final movieRes = await WikipediaService.findArticle(
+          title: 'Inception',
+          type: MediaType.movie,
+          releaseYear: 2010,
+          client: mockClient,
+        );
+        expect(movieRes, isNotNull);
+        expect(movieRes!.url, 'https://en.wikipedia.org/wiki/Inception');
+
+        final tvRes = await WikipediaService.findArticle(
+          title: 'Severance',
+          type: MediaType.tvShow,
+          releaseYear: 2022,
+          client: mockClient,
+        );
+        expect(tvRes, isNotNull);
+        expect(tvRes!.url, 'https://en.wikipedia.org/wiki/Severance_(TV_series)');
+      });
+
+      test('WikipediaService disambiguates Dune by media type and release year, and rejects non-existent items', () async {
+        final mockClient = MockClient((request) async {
+          final url = request.url.toString();
+          if (url.contains('/api/rest_v1/page/summary/Dune')) {
+            return http.Response(
+              jsonEncode({
+                'type': 'standard',
+                'title': 'Dune',
+                'description': 'Hill of loose sand built by aeolian processes',
+                'extract': 'A dune is a landform composed of wind- or water-driven sand.',
+                'content_urls': {
+                  'desktop': {'page': 'https://en.wikipedia.org/wiki/Dune'}
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          } else if (url.contains('/w/api.php') &&
+              request.url.queryParameters['gsrsearch'] == 'Dune book') {
+            return http.Response(
+              jsonEncode({
+                'query': {
+                  'pages': [
+                    {
+                      'index': 1,
+                      'title': 'Dune (novel)',
+                      'description': '1965 science fiction novel by Frank Herbert',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Dune_(novel)',
+                    },
+                    {
+                      'index': 2,
+                      'title': 'Dune (2021 film)',
+                      'description': 'Film by Denis Villeneuve',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Dune_(2021_film)',
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          } else if (url.contains('/w/api.php') &&
+              request.url.queryParameters['gsrsearch'] == 'Dune film') {
+            return http.Response(
+              jsonEncode({
+                'query': {
+                  'pages': [
+                    {
+                      'index': 1,
+                      'title': 'Dune (2021 film)',
+                      'description': 'Film by Denis Villeneuve',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Dune_(2021_film)',
+                    },
+                    {
+                      'index': 2,
+                      'title': 'Dune (1984 film)',
+                      'description': 'American space opera by David Lynch',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Dune_(1984_film)',
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          } else if (url.contains('/w/api.php') &&
+              (request.url.queryParameters['gsrsearch'] ?? '').contains('Unrelated')) {
+            return http.Response(
+              jsonEncode({
+                'query': {
+                  'pages': [
+                    {
+                      'index': 1,
+                      'title': 'Completely Different Movie',
+                      'description': '2020 film',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/Completely_Different_Movie',
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('Not Found', 404);
+        });
+
+        final bookRes = await WikipediaService.findArticle(
+          title: 'Dune',
+          type: MediaType.book,
+          releaseYear: 1965,
+          client: mockClient,
+        );
+        expect(bookRes?.url, 'https://en.wikipedia.org/wiki/Dune_(novel)');
+
+        final movie1984Res = await WikipediaService.findArticle(
+          title: 'Dune',
+          type: MediaType.movie,
+          releaseYear: 1984,
+          client: mockClient,
+        );
+        expect(movie1984Res?.url, 'https://en.wikipedia.org/wiki/Dune_(1984_film)');
+
+        final movie2021Res = await WikipediaService.findArticle(
+          title: 'Dune',
+          type: MediaType.movie,
+          releaseYear: 2021,
+          client: mockClient,
+        );
+        expect(movie2021Res?.url, 'https://en.wikipedia.org/wiki/Dune_(2021_film)');
+
+        final missingRes = await WikipediaService.findArticle(
+          title: 'Unrelated Nonexistent Item 999',
+          type: MediaType.movie,
+          releaseYear: 2026,
+          client: mockClient,
+        );
+        expect(missingRes, isNull);
+      });
+
+      test('WikipediaService queries en.wikipedia.org only and handles Roman numeral matching', () async {
+        final requestedHosts = <String>{};
+        final mockClient = MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          final url = request.url.toString();
+          if (request.url.host == 'en.wikipedia.org' &&
+              url.contains('/w/api.php') &&
+              request.url.queryParameters['gsrsearch'] == 'God of War 3 video game') {
+            return http.Response(
+              jsonEncode({
+                'query': {
+                  'pages': [
+                    {
+                      'index': 1,
+                      'title': 'God of War III',
+                      'description': '2010 video game',
+                      'canonicalurl': 'https://en.wikipedia.org/wiki/God_of_War_III',
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('Not Found', 404);
+        });
+
+        final gowRes = await WikipediaService.findArticle(
+          title: 'God of War 3',
+          type: MediaType.videoGame,
+          releaseYear: 2010,
+          client: mockClient,
+        );
+        expect(gowRes?.url, 'https://en.wikipedia.org/wiki/God_of_War_III');
+        expect(requestedHosts, {'en.wikipedia.org'});
+      });
+
+      testWidgets('MediaCard title hyperlink opens Wikipedia in list & grid views and shows notice when missing', (tester) async {
+        final item = MediaItem(
+          id: 'wiki_card_1',
+          type: MediaType.movie,
+          title: 'Inception',
+          releaseYear: 2010,
+          progressCurrent: 60,
+          progressTotal: 148,
+        );
+
+        final launchedUris = <Uri>[];
+        bool editTriggered = false;
+
+        // 1. List view: tap opens Wikipedia URL; longPress still edits media
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              item: item,
+              palette: palette,
+              isGrid: false,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+              onEditMedia: () => editTriggered = true,
+              wikipediaResolver: (m) async => const WikipediaLookupResult(
+                url: 'https://en.wikipedia.org/wiki/Inception',
+                title: 'Inception',
+              ),
+              urlLauncher: (uri) async {
+                launchedUris.add(uri);
+                return true;
+              },
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('media_title_wiki_link')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('media_title_wiki_link')));
+        await tester.pumpAndSettle();
+        expect(launchedUris, [Uri.parse('https://en.wikipedia.org/wiki/Inception')]);
+
+        await tester.longPress(find.text('Inception'));
+        await tester.pumpAndSettle();
+        expect(editTriggered, isTrue);
+
+        // 2. Grid view: renders without overflow and opens link
+        launchedUris.clear();
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 450,
+              child: MediaCard(
+                item: item,
+                palette: palette,
+                isGrid: true,
+                onToggleOnHold: (_) {},
+                onUpdateProgress: () {},
+                onEditCover: () {},
+                onScheduleToday: () {},
+                onEditNotes: () {},
+                onEditLabels: () {},
+                wikipediaResolver: (m) async => const WikipediaLookupResult(
+                  url: 'https://en.wikipedia.org/wiki/Inception',
+                  title: 'Inception',
+                ),
+                urlLauncher: (uri) async {
+                  launchedUris.add(uri);
+                  return true;
+                },
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byKey(const ValueKey('media_title_wiki_link')));
+        await tester.pumpAndSettle();
+        expect(launchedUris, [Uri.parse('https://en.wikipedia.org/wiki/Inception')]);
+
+        // 3. Launcher blocked/failed shows fallback SnackBar with Open action
+        int launchAttempts = 0;
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              item: item,
+              palette: palette,
+              isGrid: false,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+              wikipediaResolver: (m) async => const WikipediaLookupResult(
+                url: 'https://en.wikipedia.org/wiki/Inception',
+                title: 'Inception',
+              ),
+              urlLauncher: (uri) async {
+                launchAttempts++;
+                return launchAttempts > 1;
+              },
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('media_title_wiki_link')));
+        await tester.pumpAndSettle();
+        expect(find.text('Wikipedia page found: Inception'), findsOneWidget);
+        expect(find.text('Open'), findsOneWidget);
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(launchAttempts, 2);
+
+        // 4. Loading guard + missing page SnackBar
+        final completer = Completer<WikipediaLookupResult?>();
+        int resolveCalls = 0;
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: MediaCard(
+              item: item.copyWith(title: 'Unknown Custom Item'),
+              palette: palette,
+              isGrid: false,
+              onToggleOnHold: (_) {},
+              onUpdateProgress: () {},
+              onEditCover: () {},
+              onScheduleToday: () {},
+              onEditNotes: () {},
+              onEditLabels: () {},
+              wikipediaResolver: (m) {
+                resolveCalls++;
+                return completer.future;
+              },
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('media_title_wiki_link')));
+        await tester.pump();
+        // Second tap while lookup is in-flight is ignored
+        await tester.tap(find.byKey(const ValueKey('media_title_wiki_link')));
+        await tester.pump();
+        expect(resolveCalls, 1);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        completer.complete(null);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('No Wikipedia page found for "Unknown Custom Item".'),
+          findsOneWidget,
+        );
       });
     });
   });

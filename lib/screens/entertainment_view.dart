@@ -186,11 +186,11 @@ class EntertainmentView extends StatelessWidget {
           const SizedBox(width: 6),
           _buildCategoryPill('book', '📚 Books'),
           const SizedBox(width: 6),
-          _buildCategoryPill('tvShow', '📺 TV Shows'),
+          _buildCategoryPill('tvShow', '📺 Series'),
           const SizedBox(width: 6),
           _buildCategoryPill('movie', '🎬 Movies'),
           const SizedBox(width: 6),
-          _buildCategoryPill('videoGame', '🎮 Video Games'),
+          _buildCategoryPill('videoGame', '🎮 Games'),
         ],
       ),
     );
@@ -381,8 +381,12 @@ class EntertainmentView extends StatelessWidget {
               // --- UNCOMPLETED / ACTIVE SECTION ---
               if (uncompletedItems.isNotEmpty) ...[
                 SliverToBoxAdapter(
-                  key: activeMediaKey,
-                  child: const SizedBox.shrink(),
+                  child: _buildSectionDivider(
+                    key: activeMediaKey,
+                    title: 'Active',
+                    icon: Icons.play_circle_outline,
+                    count: uncompletedItems.length,
+                  ),
                 ),
                 _buildSliverMediaSection(uncompletedItems),
               ],

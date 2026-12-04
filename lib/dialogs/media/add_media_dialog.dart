@@ -16,6 +16,7 @@ class AddMediaDialog {
     required VibePalette palette,
     required List<String> activeLabels,
     required List<MediaItem> mediaItems,
+    MediaType? initialType,
     required ValueChanged<MediaItem> onMediaAdded,
     required Function(String deletedTag) onLabelPermanentlyDeleted,
     required Function(String newLabel) onLabelCreated,
@@ -26,7 +27,7 @@ class AddMediaDialog {
     final totalController = TextEditingController(text: '100');
     final notesController = TextEditingController();
     final coverUrlController = TextEditingController();
-    MediaType selectedType = MediaType.book;
+    MediaType selectedType = initialType ?? MediaType.book;
     List<String> selectedLabels = [];
     bool isSearchingCovers = false;
     List<CoverSearchResult> candidates = [];
@@ -70,11 +71,11 @@ class AddMediaDialog {
                       items: const [
                         DropdownMenuItem(
                           value: MediaType.book,
-                          child: Text('📖 Book'),
+                          child: Text('📚 Book'),
                         ),
                         DropdownMenuItem(
                           value: MediaType.tvShow,
-                          child: Text('📺 TV Show'),
+                          child: Text('📺 Series'),
                         ),
                         DropdownMenuItem(
                           value: MediaType.movie,
@@ -82,7 +83,7 @@ class AddMediaDialog {
                         ),
                         DropdownMenuItem(
                           value: MediaType.videoGame,
-                          child: Text('🎮 Video Game'),
+                          child: Text('🎮 Game'),
                         ),
                       ],
                       onChanged: (val) {
@@ -240,7 +241,9 @@ class AddMediaDialog {
                           mediaItems: mediaItems,
                           initialSelected: selectedLabels,
                           onDone: (newLabels) {
-                            setDState(() => selectedLabels = newLabels);
+                            final sorted = List<String>.from(newLabels)
+                              ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+                            setDState(() => selectedLabels = sorted);
                           },
                           onLabelPermanentlyDeleted: onLabelPermanentlyDeleted,
                           onLabelCreated: onLabelCreated,
@@ -532,12 +535,14 @@ class AddMediaDialog {
                       final notes = notesController.text.trim().isEmpty
                           ? null
                           : toSentenceCase(notesController.text.trim());
+                      final sortedLabels = List<String>.from(selectedLabels)
+                        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
                       final newItem = MediaItem(
                         id: 'media_${DateTime.now().millisecondsSinceEpoch}',
                         type: selectedType,
                         title: title,
                         releaseYear: year,
-                        labels: selectedLabels,
+                        labels: sortedLabels,
                         coverUrl: cover,
                         progressCurrent: 0,
                         progressTotal: total,

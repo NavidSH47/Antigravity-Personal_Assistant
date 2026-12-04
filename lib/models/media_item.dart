@@ -80,7 +80,7 @@ class MediaItem {
       case MediaType.tvShow:
         return 'Episodes: $cur / $tot';
       case MediaType.movie:
-        return 'Minutes: $cur / $tot min';
+        return 'Minutes: $cur / $tot';
       case MediaType.videoGame:
         return 'Missions: $cur / $tot';
     }
@@ -89,7 +89,7 @@ class MediaItem {
   String get iconEmoji {
     switch (type) {
       case MediaType.book:
-        return '📖';
+        return '📚';
       case MediaType.tvShow:
         return '📺';
       case MediaType.movie:

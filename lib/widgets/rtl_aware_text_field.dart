@@ -11,6 +11,7 @@ class RtlAwareTextField extends StatefulWidget {
   final InputDecoration decoration;
   final TextStyle? style;
   final int? maxLines;
+  final int? minLines;
   final bool autofocus;
   final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onSubmitted;
@@ -23,6 +24,7 @@ class RtlAwareTextField extends StatefulWidget {
     required this.decoration,
     this.style,
     this.maxLines = 1,
+    this.minLines,
     this.autofocus = false,
     this.inputFormatters,
     this.onSubmitted,
@@ -68,6 +70,7 @@ class _RtlAwareTextFieldState extends State<RtlAwareTextField> {
       textCapitalization: TextCapitalization.sentences,
       inputFormatters: widget.inputFormatters ?? [SentenceCaseTextInputFormatter()],
       style: widget.style,
+      minLines: widget.minLines,
       maxLines: widget.maxLines,
       autofocus: widget.autofocus,
       keyboardType: widget.keyboardType,

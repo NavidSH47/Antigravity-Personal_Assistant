@@ -14,3 +14,4 @@ export 'task_reschedule_service.dart';
 export 'task_stream_flow_service.dart';
 export 'title_case_service.dart';
 export 'web_typography_service.dart';
+export 'wikipedia_service.dart';

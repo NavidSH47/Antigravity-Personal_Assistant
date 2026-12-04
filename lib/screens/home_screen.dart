@@ -406,10 +406,12 @@ class _HomeScreenState extends State<HomeScreen> {
       mediaItems: _mediaItems,
       initialSelected: item.labels,
       onDone: (newLabels) {
+        final sorted = List<String>.from(newLabels)
+          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
         setState(() {
           final idx = _mediaItems.indexWhere((m) => m.id == item.id);
           if (idx != -1) {
-            _mediaItems[idx] = item.copyWith(labels: newLabels);
+            _mediaItems[idx] = item.copyWith(labels: sorted);
           }
         });
         widget.storage.saveMediaItems(_mediaItems);
@@ -492,11 +494,31 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showAddMediaDialog() {
+    MediaType? initialType;
+    switch (_mediaFilter) {
+      case 'book':
+        initialType = MediaType.book;
+        break;
+      case 'tvShow':
+        initialType = MediaType.tvShow;
+        break;
+      case 'movie':
+        initialType = MediaType.movie;
+        break;
+      case 'videoGame':
+        initialType = MediaType.videoGame;
+        break;
+      default:
+        initialType = null;
+        break;
+    }
+
     AddMediaDialog.show(
       context: context,
       palette: _palette,
       activeLabels: _activeLabels,
       mediaItems: _mediaItems,
+      initialType: initialType,
       onMediaAdded: (newItem) {
         setState(() {
           _mediaItems.insert(0, newItem);
@@ -585,7 +607,13 @@ class _HomeScreenState extends State<HomeScreen> {
         list.sort((a, b) => (b.score ?? 0).compareTo(a.score ?? 0));
         break;
       case 'progress':
-        list.sort((a, b) => b.progressRatio.compareTo(a.progressRatio));
+        list.sort((a, b) {
+          final cmpPercent = b.progressPercent.compareTo(a.progressPercent);
+          if (cmpPercent != 0) return cmpPercent;
+          final cmpCurrent = b.progressCurrent.compareTo(a.progressCurrent);
+          if (cmpCurrent != 0) return cmpCurrent;
+          return b.progressTotal.compareTo(a.progressTotal);
+        });
         break;
       case 'year':
         list.sort((a, b) => b.releaseYear.compareTo(a.releaseYear));

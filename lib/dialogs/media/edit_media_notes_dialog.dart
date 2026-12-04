@@ -16,20 +16,39 @@ class EditMediaNotesDialog {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: palette.bgElevated,
-        title: Text(
-          'Edit Media Notes',
-          style: TextStyle(color: palette.textMain, fontWeight: FontWeight.bold),
+        title: Row(
+          children: [
+            Text(item.iconEmoji, style: const TextStyle(fontSize: 18)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Edit Notes · ${item.title}',
+                style: TextStyle(
+                  color: palette.textMain,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
-        content: RtlAwareTextField(
-          controller: controller,
-          maxLines: 5,
-          style: TextStyle(color: palette.textMain),
-          decoration: InputDecoration(
-            hintText: 'Enter notes',
-            hintStyle: TextStyle(color: palette.textDim.withValues(alpha: 0.45)),
-            filled: true,
-            fillColor: palette.bgSurface,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        content: SizedBox(
+          width: 500,
+          child: RtlAwareTextField(
+            controller: controller,
+            minLines: 8,
+            maxLines: 16,
+            style: TextStyle(color: palette.textMain, fontSize: 13, height: 1.4),
+            decoration: InputDecoration(
+              hintText: 'Enter personal notes, thoughts, or description...',
+              hintStyle: TextStyle(color: palette.textDim.withValues(alpha: 0.45)),
+              filled: true,
+              fillColor: palette.bgSurface,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: const EdgeInsets.all(12),
+            ),
           ),
         ),
         actions: [

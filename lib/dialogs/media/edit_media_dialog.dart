@@ -438,7 +438,9 @@ class EditMediaDialog {
                             mediaItems: mediaItems,
                             initialSelected: labels,
                             onDone: (newLabels) {
-                              setDState(() => labels = newLabels);
+                              final sorted = List<String>.from(newLabels)
+                                ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+                              setDState(() => labels = sorted);
                             },
                             onLabelPermanentlyDeleted: onLabelPermanentlyDeleted,
                             onLabelCreated: onLabelCreated,
@@ -553,6 +555,8 @@ class EditMediaDialog {
                     final cover = coverUrlController.text.trim().isEmpty ? null : coverUrlController.text.trim();
 
                     final wasCompleted = item.isCompleted;
+                    final sortedLabels = List<String>.from(labels)
+                      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
                     final updated = item.copyWith(
                       title: title,
                       releaseYear: yr,
@@ -560,7 +564,7 @@ class EditMediaDialog {
                       coverUrl: cover,
                       progressCurrent: cur,
                       progressTotal: tot,
-                      labels: labels,
+                      labels: sortedLabels,
                       score: rating,
                       isOnHold: onHold,
                     );
