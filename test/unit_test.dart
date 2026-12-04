@@ -32,6 +32,9 @@ import 'package:nsh_assistant/screens/entertainment_view.dart';
 import 'package:nsh_assistant/dialogs/media/add_media_dialog.dart';
 import 'package:nsh_assistant/dialogs/media/media_labels_modal.dart';
 import 'package:nsh_assistant/dialogs/media/edit_media_notes_dialog.dart';
+import 'package:nsh_assistant/dialogs/tasks/postpone_picker_modal.dart';
+import 'package:nsh_assistant/services/task_checklist_service.dart';
+import 'package:nsh_assistant/widgets/task_checklist_editor.dart';
 import 'dart:async';
 import 'package:nsh_assistant/widgets/rtl_aware_text_field.dart';
 import 'package:nsh_assistant/services/wikipedia_service.dart';
@@ -3781,6 +3784,451 @@ void main() {
           find.text('No Wikipedia page found for "Unknown Custom Item".'),
           findsOneWidget,
         );
+      });
+    });
+
+    group('31. Shamsi Calendar Grid Weekday Alignment', () {
+      testWidgets('Azar 1405 (1405-09-14) aligns 1st with Sunday and 14th with Saturday', (tester) async {
+        final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+        final targetDate = Jalali(1405, 9, 14); // 14 Azar 1405 = Saturday, 5 Dec 2026
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ShamsiAgendaBanner(
+                events: const [],
+                palette: palette,
+                selectedDate: targetDate,
+              ),
+            ),
+          ),
+        ));
+
+        expect(find.text('شنبه • Sat, 5 Dec 2026'), findsOneWidget);
+
+        await tester.tap(find.text('Calendar'));
+        await tester.pumpAndSettle();
+
+        final satHeaderX = tester.getCenter(find.text('ش')).dx;
+        final sunHeaderX = tester.getCenter(find.text('ی')).dx;
+        final friHeaderX = tester.getCenter(find.text('ج')).dx;
+
+        // 1 Azar 1405 is Sunday -> aligns with 'ی'
+        final day1X = tester.getCenter(find.text('۱')).dx;
+        expect((day1X - sunHeaderX).abs(), lessThan(1.0));
+
+        // 13 Azar 1405 is Friday -> aligns with 'ج'
+        final day13X = tester.getCenter(find.text('۱۳')).dx;
+        expect((day13X - friHeaderX).abs(), lessThan(1.0));
+
+        // 14 Azar 1405 is Saturday -> aligns with 'ش' (top header shows '۱۴' too, so check grid item via last/descendant)
+        final gridFinder = find.byType(GridView);
+        final day14InGrid = find.descendant(of: gridFinder, matching: find.text('۱۴'));
+        final day14X = tester.getCenter(day14InGrid).dx;
+        expect((day14X - satHeaderX).abs(), lessThan(1.0));
+        expect((day14X - friHeaderX).abs(), greaterThan(20.0));
+      });
+
+      testWidgets('Month starting on Friday (1404-01-01) and Saturday (1405-01-01) align accurately', (tester) async {
+        final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+        // 1 Farvardin 1404 is Friday (weekDay == 7, offset == 6)
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ShamsiAgendaBanner(
+                events: const [],
+                palette: palette,
+                selectedDate: Jalali(1404, 1, 1),
+              ),
+            ),
+          ),
+        ));
+        await tester.tap(find.text('Calendar'));
+        await tester.pumpAndSettle();
+
+        final friHeaderX = tester.getCenter(find.text('ج')).dx;
+        final day1Grid1404 = find.descendant(of: find.byType(GridView), matching: find.text('۱'));
+        expect((tester.getCenter(day1Grid1404).dx - friHeaderX).abs(), lessThan(1.0));
+
+        // 1 Farvardin 1405 is Saturday (weekDay == 1, offset == 0)
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ShamsiAgendaBanner(
+                events: const [],
+                palette: palette,
+                selectedDate: Jalali(1405, 1, 1),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final satHeaderX = tester.getCenter(find.text('ش')).dx;
+        final day1Grid1405 = find.descendant(of: find.byType(GridView), matching: find.text('۱'));
+        expect((tester.getCenter(day1Grid1405).dx - satHeaderX).abs(), lessThan(1.0));
+      });
+
+      testWidgets('PostponePickerModal Persian date picker uses Persian calendar headers and alignment', (tester) async {
+        final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+        final task = Task(id: 'p1', title: 'Sample task');
+        final selected = Jalali(1405, 9, 13); // +1 day => 14 Azar 1405 (Saturday)
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => PostponePickerModal.show(
+                  context: context,
+                  palette: palette,
+                  task: task,
+                  selectedDate: selected,
+                  onDateSelected: (_) {},
+                ),
+                child: const Text('Open Postpone'),
+              ),
+            ),
+          ),
+        ));
+
+        await tester.tap(find.text('Open Postpone'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Pick Custom Shamsi Date'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Azar 1405'), findsOneWidget);
+        final satHeaderX = tester.getCenter(find.text('Sat')).dx;
+        final day14X = tester.getCenter(find.text('14')).dx;
+        expect((day14X - satHeaderX).abs(), lessThan(1.0));
+      });
+    });
+
+    group('32. Task Checklists, Auto-Completion & Appearance Setting', () {
+      test('Task & ChecklistItem JSON serialization roundtrip and legacy compatibility', () {
+        final task = Task(
+          id: 'chk_t1',
+          title: 'Launch checklist',
+          checklist: const [
+            ChecklistItem(id: 'c1', title: 'Build APK', isDone: true),
+            ChecklistItem(id: 'c2', title: 'Run tests', isDone: false),
+          ],
+        );
+
+        final revived = Task.fromJson(task.toJson());
+        expect(revived.checklist.length, 2);
+        expect(revived.checklist[0].id, 'c1');
+        expect(revived.checklist[0].title, 'Build APK');
+        expect(revived.checklist[0].isDone, isTrue);
+        expect(revived.checklist[1].isDone, isFalse);
+        expect(revived.checklistDoneCount, 1);
+        expect(revived.isChecklistAllDone, isFalse);
+
+        final legacy = Task.fromJson({
+          'id': 'legacy',
+          'title': 'Legacy task',
+          'category': 'daily',
+          'status': 'pending',
+        });
+        expect(legacy.checklist, isEmpty);
+        expect(legacy.hasChecklist, isFalse);
+      });
+
+      test('TaskChecklistService toggles items, auto-completes on last check, and reverts on uncheck', () {
+        final task = Task(
+          id: 't_auto',
+          title: 'Deploy release',
+          checklist: const [
+            ChecklistItem(id: 'i1', title: 'Step 1', isDone: false),
+            ChecklistItem(id: 'i2', title: 'Step 2', isDone: false),
+          ],
+        );
+
+        final afterFirst = TaskChecklistService.toggleItem(task, 'i1');
+        expect(afterFirst.checklistDoneCount, 1);
+        expect(afterFirst.status, TaskStatus.pending);
+
+        final afterSecond = TaskChecklistService.toggleItem(afterFirst, 'i2');
+        expect(afterSecond.checklistDoneCount, 2);
+        expect(afterSecond.isChecklistAllDone, isTrue);
+        expect(afterSecond.status, TaskStatus.done);
+
+        // Unchecking one item on a Done task reverts it to pending
+        final afterUncheck = TaskChecklistService.toggleItem(afterSecond, 'i1');
+        expect(afterUncheck.checklistDoneCount, 1);
+        expect(afterUncheck.status, TaskStatus.pending);
+      });
+
+      test('Manual Done checks all items, and toggling Done off keeps items checked', () {
+        final task = Task(
+          id: 't_manual',
+          title: 'Pack bags',
+          checklist: const [
+            ChecklistItem(id: 'i1', title: 'Passport', isDone: true),
+            ChecklistItem(id: 'i2', title: 'Charger', isDone: false),
+          ],
+        );
+
+        final markedDone =
+            TaskChecklistService.applyManualStatusChange(task, TaskStatus.done);
+        expect(markedDone.status, TaskStatus.done);
+        expect(markedDone.checklist.every((i) => i.isDone), isTrue);
+
+        // Toggling Done off preserves checked items (only unchecking an item reverts later)
+        final toggledOff = TaskChecklistService.applyManualStatusChange(
+          markedDone,
+          TaskStatus.pending,
+        );
+        expect(toggledOff.status, TaskStatus.pending);
+        expect(toggledOff.checklist.every((i) => i.isDone), isTrue);
+
+        // Editing title without changing checklist preserves manual pending state
+        final titleEdited = TaskChecklistService.applyChecklistEdit(
+          toggledOff,
+          toggledOff.copyWith(title: 'Pack travel bags'),
+        );
+        expect(titleEdited.status, TaskStatus.pending);
+
+        // Unchecking one keeps pending; re-checking marks Done again
+        final uncheckedOne = TaskChecklistService.toggleItem(titleEdited, 'i2');
+        expect(uncheckedOne.status, TaskStatus.pending);
+        expect(uncheckedOne.checklistDoneCount, 1);
+        final rechecked = TaskChecklistService.toggleItem(uncheckedOne, 'i2');
+        expect(rechecked.status, TaskStatus.done);
+      });
+
+      test('applyChecklistEdit auto-completes or reverts based on edited checklist', () {
+        final pending = Task(
+          id: 't_edit',
+          title: 'Write docs',
+          checklist: const [
+            ChecklistItem(id: 'i1', title: 'Draft', isDone: true),
+            ChecklistItem(id: 'i2', title: 'Review', isDone: false),
+          ],
+        );
+
+        // Completing remaining item in EditTaskDialog marks task Done
+        final editedAllDone = TaskChecklistService.applyChecklistEdit(
+          pending,
+          pending.copyWith(
+            checklist: const [
+              ChecklistItem(id: 'i1', title: 'Draft', isDone: true),
+              ChecklistItem(id: 'i2', title: 'Review', isDone: true),
+            ],
+          ),
+        );
+        expect(editedAllDone.status, TaskStatus.done);
+
+        // Adding a new unchecked item to a Done task reverts task to Pending
+        final reverted = TaskChecklistService.applyChecklistEdit(
+          editedAllDone,
+          editedAllDone.copyWith(
+            checklist: const [
+              ChecklistItem(id: 'i1', title: 'Draft', isDone: true),
+              ChecklistItem(id: 'i2', title: 'Review', isDone: true),
+              ChecklistItem(id: 'i3', title: 'Publish', isDone: false),
+            ],
+          ),
+        );
+        expect(reverted.status, TaskStatus.pending);
+      });
+
+      test('StorageService persists ChecklistDisplayMode', () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.init();
+
+        expect(storage.loadChecklistDisplayMode(), ChecklistDisplayMode.expanded);
+        await storage.saveChecklistDisplayMode(ChecklistDisplayMode.collapsed);
+        expect(storage.loadChecklistDisplayMode(), ChecklistDisplayMode.collapsed);
+        await storage.saveChecklistDisplayMode(ChecklistDisplayMode.expanded);
+        expect(storage.loadChecklistDisplayMode(), ChecklistDisplayMode.expanded);
+      });
+
+      testWidgets('SettingsDrawer shows TASK CHECKLISTS option and switches mode', (tester) async {
+        final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+        ChecklistDisplayMode currentMode = ChecklistDisplayMode.expanded;
+
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SettingsDrawer(
+              currentVibe: ThemeVibe.deepAmethyst,
+              currentFont: AppFontStyle.defaultSans,
+              palette: palette,
+              checklistDisplayMode: currentMode,
+              onSelectVibe: (_) {},
+              onSelectFont: (_) {},
+              onFontSizeScaleChanged: (_) {},
+              onChecklistDisplayModeChanged: (m) => currentMode = m,
+            ),
+          ),
+        ));
+
+        await tester.scrollUntilVisible(
+          find.text('Collapsed'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('TASK CHECKLISTS'), findsOneWidget);
+        expect(find.text('Expanded'), findsNWidgets(2));
+        expect(find.text('Collapsed'), findsOneWidget);
+
+        await tester.tap(find.text('Collapsed'));
+        await tester.pumpAndSettle();
+        expect(currentMode, ChecklistDisplayMode.collapsed);
+      });
+
+      testWidgets('TaskCard respects expanded/collapsed modes and keeps card minimal without inline add', (tester) async {
+        final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+        final task = Task(
+          id: 'card_chk',
+          title: 'Morning routine',
+          checklist: const [
+            ChecklistItem(id: 's1', title: 'Drink water', isDone: true),
+            ChecklistItem(id: 's2', title: 'Stretch 10 mins', isDone: false),
+          ],
+        );
+        ChecklistItem? tappedItem;
+
+        // Expanded mode shows steps inline and no inline "Add a checklist step..." input
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: TaskCard(
+              task: task,
+              palette: palette,
+              checklistDisplayMode: ChecklistDisplayMode.expanded,
+              onStatusChange: (_) {},
+              onToggleChecklistItem: (item) => tappedItem = item,
+            ),
+          ),
+        ));
+
+        expect(find.text('1/2'), findsOneWidget);
+        expect(find.text('Drink water'), findsOneWidget);
+        expect(find.text('Stretch 10 mins'), findsOneWidget);
+        expect(find.text('Add a checklist step...'), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('checklist_item_s2')));
+        expect(tappedItem?.id, 's2');
+
+        // Collapsed mode hides steps until toggled open
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: TaskCard(
+              task: task,
+              palette: palette,
+              checklistDisplayMode: ChecklistDisplayMode.collapsed,
+              onStatusChange: (_) {},
+              onToggleChecklistItem: (_) {},
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.text('1/2'), findsOneWidget);
+        expect(find.text('Drink water'), findsNothing);
+        expect(find.text('Stretch 10 mins'), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('checklist_toggle_card_chk')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Drink water'), findsOneWidget);
+        expect(find.text('Stretch 10 mins'), findsOneWidget);
+      });
+
+      testWidgets('End-to-end HomeScreen: create checklist task, auto-complete, edit, and switch Appearance mode', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.init();
+        await storage.saveTasks([]);
+
+        await tester.pumpWidget(NSHAssistantApp(storage: storage));
+        await tester.pumpAndSettle();
+
+        // 1. Add task with two checklist steps via AddTaskModal
+        await tester.tap(find.text('+ Add'));
+        await tester.pumpAndSettle();
+
+        final textFields = find.byType(TextField);
+        await tester.enterText(textFields.at(0), 'Prepare presentation');
+        await tester.enterText(textFields.at(2), 'Outline slides');
+        await tester.tap(find.byKey(const ValueKey('add_checklist_step_button')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byType(TextField).last,
+          'Export PDF',
+        );
+        await tester.tap(find.byKey(const ValueKey('add_checklist_step_button')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Save Task'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Prepare presentation'), findsOneWidget);
+        expect(find.text('Outline slides'), findsOneWidget);
+        expect(find.text('Export PDF'), findsOneWidget);
+        expect(find.text('0/2'), findsOneWidget);
+        expect(find.text('0/1 Done'), findsOneWidget);
+
+        // 2. Check both items -> whole task becomes Done automatically
+        final savedTask = storage.loadTasks().first;
+        await tester.tap(
+          find.byKey(ValueKey('checklist_item_${savedTask.checklist[0].id}')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('1/2'), findsOneWidget);
+        expect(find.text('0/1 Done'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(ValueKey('checklist_item_${savedTask.checklist[1].id}')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('2/2'), findsOneWidget);
+        expect(find.text('1/1 Done'), findsOneWidget);
+        expect(storage.loadTasks().first.status, TaskStatus.done);
+
+        // 3. Toggle Done pill off -> task becomes pending while checklist items stay checked
+        await tester.tap(find.text('Done').last);
+        await tester.pumpAndSettle();
+        expect(find.text('0/1 Done'), findsOneWidget);
+        expect(find.text('2/2'), findsOneWidget);
+        expect(storage.loadTasks().first.status, TaskStatus.pending);
+        expect(
+          storage.loadTasks().first.checklist.every((i) => i.isDone),
+          isTrue,
+        );
+
+        // 4. Edit task in EditTaskDialog to add a 3rd step
+        await tester.tap(find.text('Prepare presentation'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TaskChecklistEditor), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField).last, 'Rehearse');
+        await tester.tap(find.text('Save Changes'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('2/3'), findsOneWidget);
+        expect(find.text('Rehearse'), findsOneWidget);
+
+        // 5. Switch TASK CHECKLISTS in Appearance drawer to Collapsed
+        await tester.tap(find.text('Appearance'));
+        await tester.pumpAndSettle();
+
+        await tester.scrollUntilVisible(
+          find.text('Collapsed'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text('Collapsed'));
+        await tester.pumpAndSettle();
+
+        // Close drawer
+        Navigator.of(tester.element(find.text('TASK CHECKLISTS'))).pop();
+        await tester.pumpAndSettle();
+
+        expect(storage.loadChecklistDisplayMode(), ChecklistDisplayMode.collapsed);
+        expect(find.text('2/3'), findsOneWidget);
+        expect(find.text('Rehearse'), findsNothing);
       });
     });
   });

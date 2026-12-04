@@ -9,6 +9,8 @@ class SettingsDrawer extends StatelessWidget {
   final Function(AppFontStyle) onSelectFont;
   final double fontSizeScale;
   final Function(double) onFontSizeScaleChanged;
+  final ChecklistDisplayMode checklistDisplayMode;
+  final ValueChanged<ChecklistDisplayMode>? onChecklistDisplayModeChanged;
 
   const SettingsDrawer({
     super.key,
@@ -19,6 +21,8 @@ class SettingsDrawer extends StatelessWidget {
     required this.onSelectFont,
     this.fontSizeScale = 1.0,
     required this.onFontSizeScaleChanged,
+    this.checklistDisplayMode = ChecklistDisplayMode.expanded,
+    this.onChecklistDisplayModeChanged,
   });
 
   @override
@@ -321,8 +325,118 @@ class SettingsDrawer extends StatelessWidget {
                       ],
                     ),
                   ),
+
+                  const SizedBox(height: 24),
+
+                  // --- TASK CHECKLIST DEFAULT VIEW ---
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'TASK CHECKLISTS',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: palette.textDim,
+                            letterSpacing: 0.6,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          checklistDisplayMode == ChecklistDisplayMode.expanded
+                              ? 'Expanded'
+                              : 'Collapsed',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: palette.accentPrimary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (int i = 0; i < ChecklistDisplayMode.values.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildChecklistModeOption(
+                            mode: ChecklistDisplayMode.values[i],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChecklistModeOption({required ChecklistDisplayMode mode}) {
+    final isActive = checklistDisplayMode == mode;
+    final isExpandedMode = mode == ChecklistDisplayMode.expanded;
+    final title = isExpandedMode ? 'Expanded' : 'Collapsed';
+    final desc = isExpandedMode
+        ? 'Show steps inline'
+        : 'Progress pill only';
+    final icon = isExpandedMode ? Icons.unfold_more : Icons.unfold_less;
+
+    return InkWell(
+      onTap: () => onChecklistDisplayModeChanged?.call(mode),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: palette.bgSurface,
+          border: Border.all(
+            color: isActive ? palette.accentPrimary : palette.borderSubtle,
+            width: isActive ? 1.5 : 1.0,
+          ),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 14,
+                  color: isActive ? palette.accentPrimary : palette.textMuted,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: palette.textMain,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              desc,
+              style: TextStyle(
+                fontSize: 9,
+                color: palette.textMuted,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),

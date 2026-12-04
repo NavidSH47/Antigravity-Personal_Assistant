@@ -20,6 +20,11 @@ enum AppFontStyle {
   editorialSerif,
 }
 
+enum ChecklistDisplayMode {
+  expanded,
+  collapsed,
+}
+
 class VibePalette {
   final String label;
   final Color bgCanvas;

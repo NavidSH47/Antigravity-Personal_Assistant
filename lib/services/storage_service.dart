@@ -17,6 +17,7 @@ class StorageService {
   static const String _keyDeletedEventIds = 'nsh_deleted_event_ids_v1';
   static const String _keyMediaSort = 'nsh_media_sort_v1';
   static const String _keyFontSizeScale = 'nsh_font_size_scale_v1';
+  static const String _keyChecklistDisplayMode = 'nsh_checklist_display_mode_v1';
 
   final SharedPreferences _prefs;
 
@@ -162,6 +163,20 @@ class StorageService {
 
   Future<void> saveFontSizeScale(double scale) async {
     await _prefs.setDouble(_keyFontSizeScale, scale);
+  }
+
+  // --- CHECKLIST DISPLAY MODE ---
+  ChecklistDisplayMode loadChecklistDisplayMode() {
+    final name = _prefs.getString(_keyChecklistDisplayMode);
+    if (name == null) return ChecklistDisplayMode.expanded;
+    return ChecklistDisplayMode.values.firstWhere(
+      (e) => e.name == name,
+      orElse: () => ChecklistDisplayMode.expanded,
+    );
+  }
+
+  Future<void> saveChecklistDisplayMode(ChecklistDisplayMode mode) async {
+    await _prefs.setString(_keyChecklistDisplayMode, mode.name);
   }
 
   // --- MEDIA ITEMS ---

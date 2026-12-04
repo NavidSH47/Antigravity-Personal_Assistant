@@ -5,3 +5,4 @@ export 'safe_cover_image.dart';
 export 'settings_drawer.dart';
 export 'shamsi_agenda_banner.dart';
 export 'task_card.dart';
+export 'task_checklist_editor.dart';

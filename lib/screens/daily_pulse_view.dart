@@ -31,6 +31,8 @@ class DailyPulseView extends StatelessWidget {
   final VoidCallback onToggleBacklogCollapsed;
   final ValueChanged<TaskCategory> onAddTask;
   final Function(Task, TaskStatus) onTaskStatusChange;
+  final Function(Task, ChecklistItem)? onToggleChecklistItem;
+  final ChecklistDisplayMode checklistDisplayMode;
   final ValueChanged<Task> onPostponeOneDay;
   final ValueChanged<Task> onPostponeToDate;
   final ValueChanged<Task> onDemoteToBacklog;
@@ -65,6 +67,8 @@ class DailyPulseView extends StatelessWidget {
     required this.onToggleBacklogCollapsed,
     required this.onAddTask,
     required this.onTaskStatusChange,
+    this.onToggleChecklistItem,
+    this.checklistDisplayMode = ChecklistDisplayMode.expanded,
     required this.onPostponeOneDay,
     required this.onPostponeToDate,
     required this.onDemoteToBacklog,
@@ -304,7 +308,11 @@ class DailyPulseView extends StatelessWidget {
                             task: task,
                             palette: palette,
                             dragIndex: index,
+                            checklistDisplayMode: checklistDisplayMode,
                             onStatusChange: (status) => onTaskStatusChange(task, status),
+                            onToggleChecklistItem: onToggleChecklistItem != null
+                                ? (item) => onToggleChecklistItem!(task, item)
+                                : null,
                             onPostponeOneDay: () => onPostponeOneDay(task),
                             onPostponeToDate: () => onPostponeToDate(task),
                             onDemoteToBacklog: () => onDemoteToBacklog(task),
@@ -472,7 +480,11 @@ class DailyPulseView extends StatelessWidget {
                             task: task,
                             palette: palette,
                             dragIndex: index,
+                            checklistDisplayMode: checklistDisplayMode,
                             onStatusChange: (status) => onTaskStatusChange(task, status),
+                            onToggleChecklistItem: onToggleChecklistItem != null
+                                ? (item) => onToggleChecklistItem!(task, item)
+                                : null,
                             onAssignToToday: () => onAssignToToday(task),
                             onScheduleForDate: () => onAssignToToday(task),
                             scheduleLabel:

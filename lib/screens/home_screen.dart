@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../services/storage_service.dart';
 import '../services/date_navigation_service.dart';
 import '../services/task_reschedule_service.dart';
+import '../services/task_checklist_service.dart';
 import '../services/task_stream_flow_service.dart';
 import '../services/reorder_service.dart';
 import '../services/media_goal_sync_service.dart';
@@ -22,9 +23,11 @@ class HomeScreen extends StatefulWidget {
   final ThemeVibe currentVibe;
   final AppFontStyle currentFont;
   final double fontSizeScale;
+  final ChecklistDisplayMode checklistDisplayMode;
   final Function(ThemeVibe) onSelectVibe;
   final Function(AppFontStyle) onSelectFont;
   final Function(double) onSelectFontSizeScale;
+  final ValueChanged<ChecklistDisplayMode>? onSelectChecklistDisplayMode;
 
   const HomeScreen({
     super.key,
@@ -32,9 +35,11 @@ class HomeScreen extends StatefulWidget {
     required this.currentVibe,
     required this.currentFont,
     this.fontSizeScale = 1.0,
+    this.checklistDisplayMode = ChecklistDisplayMode.expanded,
     required this.onSelectVibe,
     required this.onSelectFont,
     required this.onSelectFontSizeScale,
+    this.onSelectChecklistDisplayMode,
   });
 
   @override
@@ -57,6 +62,21 @@ class _HomeScreenState extends State<HomeScreen> {
   late List<ShamsiEvent> _events;
   late List<MediaItem> _mediaItems;
   late List<String> _activeLabels;
+  late ChecklistDisplayMode _fallbackChecklistDisplayMode;
+
+  ChecklistDisplayMode get _effectiveChecklistDisplayMode =>
+      widget.onSelectChecklistDisplayMode != null
+          ? widget.checklistDisplayMode
+          : _fallbackChecklistDisplayMode;
+
+  void _handleSelectChecklistDisplayMode(ChecklistDisplayMode mode) {
+    if (widget.onSelectChecklistDisplayMode != null) {
+      widget.onSelectChecklistDisplayMode!(mode);
+    } else {
+      setState(() => _fallbackChecklistDisplayMode = mode);
+      widget.storage.saveChecklistDisplayMode(mode);
+    }
+  }
 
   final ScrollController _scrollController = ScrollController();
   final ScrollController _entertainmentScrollController = ScrollController();
@@ -80,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _activeLabels = widget.storage.loadActiveLabels();
     _isMediaGrid = widget.storage.loadMediaViewMode() == 'grid';
     _mediaSort = widget.storage.loadMediaSort();
+    _fallbackChecklistDisplayMode = widget.storage.loadChecklistDisplayMode();
     _pageController = PageController(initialPage: _currentTab == 'notes' ? 0 : 1);
   }
 
@@ -121,45 +142,56 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // --- TASK STATE & ACTIONS ---
+  void _syncMediaProgressForStatusChange(Task previousTask, Task updatedTask) {
+    if (updatedTask.linkedMediaId == null) return;
+    final mIndex =
+        _mediaItems.indexWhere((m) => m.id == updatedTask.linkedMediaId);
+    if (mIndex == -1) return;
+
+    final units = updatedTask.mediaUnitsToAdvance ?? 1.0;
+    if (previousTask.status != TaskStatus.done &&
+        updatedTask.status == TaskStatus.done) {
+      _mediaItems[mIndex] =
+          MediaGoalSyncService.advanceProgress(_mediaItems[mIndex], units);
+      widget.storage.saveMediaItems(_mediaItems);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            MediaGoalSyncService.celebrationMessage(_mediaItems[mIndex]),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } else if (previousTask.status == TaskStatus.done &&
+        updatedTask.status != TaskStatus.done) {
+      _mediaItems[mIndex] =
+          MediaGoalSyncService.revertProgress(_mediaItems[mIndex], units);
+      widget.storage.saveMediaItems(_mediaItems);
+    }
+  }
+
   void _setTaskStatus(Task task, TaskStatus status) {
     setState(() {
       final index = _tasks.indexWhere((t) => t.id == task.id);
       if (index != -1) {
-        int newPostponedCount = task.postponedCount;
-        if (status == TaskStatus.postponed &&
-            task.status != TaskStatus.postponed) {
-          newPostponedCount++;
-        }
-        _tasks[index] = task.copyWith(
-          status: status,
-          postponedCount: newPostponedCount,
-        );
+        final previous = _tasks[index];
+        final updated =
+            TaskChecklistService.applyManualStatusChange(previous, status);
+        _tasks[index] = updated;
+        _syncMediaProgressForStatusChange(previous, updated);
+      }
+    });
+    widget.storage.saveTasks(_tasks);
+  }
 
-        // Automatic Progress Sync on Task Completion ("Done")
-        if (task.linkedMediaId != null) {
-          final mIndex =
-              _mediaItems.indexWhere((m) => m.id == task.linkedMediaId);
-          if (mIndex != -1) {
-            final units = task.mediaUnitsToAdvance ?? 1.0;
-            if (task.status != TaskStatus.done && status == TaskStatus.done) {
-              _mediaItems[mIndex] =
-                  MediaGoalSyncService.advanceProgress(_mediaItems[mIndex], units);
-              widget.storage.saveMediaItems(_mediaItems);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(MediaGoalSyncService.celebrationMessage(
-                      _mediaItems[mIndex])),
-                  duration: const Duration(seconds: 3),
-                ),
-              );
-            } else if (task.status == TaskStatus.done &&
-                status != TaskStatus.done) {
-              _mediaItems[mIndex] =
-                  MediaGoalSyncService.revertProgress(_mediaItems[mIndex], units);
-              widget.storage.saveMediaItems(_mediaItems);
-            }
-          }
-        }
+  void _toggleChecklistItem(Task task, ChecklistItem item) {
+    setState(() {
+      final index = _tasks.indexWhere((t) => t.id == task.id);
+      if (index != -1) {
+        final previous = _tasks[index];
+        final updated = TaskChecklistService.toggleItem(previous, item.id);
+        _tasks[index] = updated;
+        _syncMediaProgressForStatusChange(previous, updated);
       }
     });
     widget.storage.saveTasks(_tasks);
@@ -331,7 +363,11 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() {
           final idx = _tasks.indexWhere((t) => t.id == task.id);
           if (idx != -1) {
-            _tasks[idx] = updated;
+            final previous = _tasks[idx];
+            final resolved =
+                TaskChecklistService.applyChecklistEdit(previous, updated);
+            _tasks[idx] = resolved;
+            _syncMediaProgressForStatusChange(previous, resolved);
           }
         });
         widget.storage.saveTasks(_tasks);
@@ -670,6 +706,8 @@ class _HomeScreenState extends State<HomeScreen> {
         onSelectFont: widget.onSelectFont,
         fontSizeScale: widget.fontSizeScale,
         onFontSizeScaleChanged: widget.onSelectFontSizeScale,
+        checklistDisplayMode: _effectiveChecklistDisplayMode,
+        onChecklistDisplayModeChanged: _handleSelectChecklistDisplayMode,
       ),
       body: SafeArea(
         child: Column(
@@ -842,6 +880,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onToggleBacklogCollapsed: () => setState(() => _isBacklogCollapsed = !_isBacklogCollapsed),
                     onAddTask: _openAddTaskModal,
                     onTaskStatusChange: _setTaskStatus,
+                    onToggleChecklistItem: _toggleChecklistItem,
+                    checklistDisplayMode: _effectiveChecklistDisplayMode,
                     onPostponeOneDay: _postponeTaskOneDay,
                     onPostponeToDate: _showPostponeDatePickerModal,
                     onDemoteToBacklog: _demoteTaskToBacklog,

@@ -43,6 +43,15 @@ class PostponePickerModal {
                       initialDate: selectedDate.addDays(1),
                       firstDate: Jalali(1380, 1, 1),
                       lastDate: Jalali(1450, 12, 29),
+                      builder: (dCtx, child) {
+                        return Localizations.override(
+                          context: dCtx,
+                          delegates: const [
+                            DefaultPersianMaterialLocalizations.delegate,
+                          ],
+                          child: child ?? const SizedBox.shrink(),
+                        );
+                      },
                     );
                     if (picked != null) {
                       onDateSelected(picked);

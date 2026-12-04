@@ -17,6 +17,8 @@ class RtlAwareTextField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final TextInputType? keyboardType;
+  final FocusNode? focusNode;
+  final TextInputAction? textInputAction;
 
   const RtlAwareTextField({
     super.key,
@@ -30,6 +32,8 @@ class RtlAwareTextField extends StatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.keyboardType,
+    this.focusNode,
+    this.textInputAction,
   });
 
   @override
@@ -74,6 +78,8 @@ class _RtlAwareTextFieldState extends State<RtlAwareTextField> {
       maxLines: widget.maxLines,
       autofocus: widget.autofocus,
       keyboardType: widget.keyboardType,
+      focusNode: widget.focusNode,
+      textInputAction: widget.textInputAction,
       decoration: widget.decoration,
       onSubmitted: widget.onSubmitted,
       onChanged: widget.onChanged,

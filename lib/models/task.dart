@@ -2,6 +2,46 @@ enum TaskCategory { daily, general }
 
 enum TaskStatus { pending, done, postponed, canceled }
 
+class ChecklistItem {
+  final String id;
+  final String title;
+  final bool isDone;
+
+  const ChecklistItem({
+    required this.id,
+    required this.title,
+    this.isDone = false,
+  });
+
+  ChecklistItem copyWith({
+    String? id,
+    String? title,
+    bool? isDone,
+  }) {
+    return ChecklistItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      isDone: isDone ?? this.isDone,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'isDone': isDone,
+    };
+  }
+
+  factory ChecklistItem.fromJson(Map<String, dynamic> json) {
+    return ChecklistItem(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      isDone: (json['isDone'] as bool?) ?? false,
+    );
+  }
+}
+
 class Task {
   final String id;
   final String title;
@@ -14,6 +54,7 @@ class Task {
   final String? linkedMediaId;
   final double? mediaUnitsToAdvance;
   final String? mediaTitle;
+  final List<ChecklistItem> checklist;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -29,10 +70,19 @@ class Task {
     this.linkedMediaId,
     this.mediaUnitsToAdvance,
     this.mediaTitle,
+    List<ChecklistItem> checklist = const [],
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
+  })  : checklist = List<ChecklistItem>.unmodifiable(checklist),
+        createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
+
+  bool get hasChecklist => checklist.isNotEmpty;
+
+  int get checklistDoneCount => checklist.where((item) => item.isDone).length;
+
+  bool get isChecklistAllDone =>
+      checklist.isNotEmpty && checklist.every((item) => item.isDone);
 
   Task copyWith({
     String? id,
@@ -48,6 +98,7 @@ class Task {
     bool clearLinkedMedia = false,
     double? mediaUnitsToAdvance,
     String? mediaTitle,
+    List<ChecklistItem>? checklist,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -69,6 +120,7 @@ class Task {
           ? null
           : (mediaUnitsToAdvance ?? this.mediaUnitsToAdvance),
       mediaTitle: clearLinkedMedia ? null : (mediaTitle ?? this.mediaTitle),
+      checklist: checklist ?? this.checklist,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
     );
@@ -87,6 +139,7 @@ class Task {
       'linkedMediaId': linkedMediaId,
       'mediaUnitsToAdvance': mediaUnitsToAdvance,
       'mediaTitle': mediaTitle,
+      'checklist': checklist.map((item) => item.toJson()).toList(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -111,6 +164,10 @@ class Task {
       linkedMediaId: json['linkedMediaId'] as String?,
       mediaUnitsToAdvance: (json['mediaUnitsToAdvance'] as num?)?.toDouble(),
       mediaTitle: json['mediaTitle'] as String?,
+      checklist: (json['checklist'] as List<dynamic>?)
+              ?.map((e) => ChecklistItem.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),

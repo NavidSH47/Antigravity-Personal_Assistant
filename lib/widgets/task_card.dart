@@ -4,10 +4,12 @@ import '../models/task.dart';
 import '../theme/app_theme.dart';
 import '../services/rtl_detection_service.dart';
 
-class TaskCard extends StatelessWidget {
+class TaskCard extends StatefulWidget {
   final Task task;
   final VibePalette palette;
   final Function(TaskStatus) onStatusChange;
+  final ValueChanged<ChecklistItem>? onToggleChecklistItem;
+  final ChecklistDisplayMode checklistDisplayMode;
   final VoidCallback? onAssignToToday;
   final VoidCallback? onScheduleForDate;
   final String? scheduleLabel;
@@ -23,6 +25,8 @@ class TaskCard extends StatelessWidget {
     required this.task,
     required this.palette,
     required this.onStatusChange,
+    this.onToggleChecklistItem,
+    this.checklistDisplayMode = ChecklistDisplayMode.expanded,
     this.onAssignToToday,
     this.onScheduleForDate,
     this.scheduleLabel,
@@ -35,8 +39,33 @@ class TaskCard extends StatelessWidget {
   });
 
   @override
+  State<TaskCard> createState() => _TaskCardState();
+}
+
+class _TaskCardState extends State<TaskCard> {
+  late bool _isChecklistExpanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _isChecklistExpanded =
+        widget.checklistDisplayMode == ChecklistDisplayMode.expanded;
+  }
+
+  @override
+  void didUpdateWidget(covariant TaskCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.checklistDisplayMode != widget.checklistDisplayMode) {
+      _isChecklistExpanded =
+          widget.checklistDisplayMode == ChecklistDisplayMode.expanded;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final isMini = task.notes.trim().isEmpty;
+    final task = widget.task;
+    final palette = widget.palette;
+    final isMini = task.notes.trim().isEmpty && task.checklist.isEmpty;
     Color cardBg = palette.bgElevated;
     Color cardBorder = palette.borderSubtle;
     double cardOpacity = 1.0;
@@ -70,7 +99,7 @@ class TaskCard extends StatelessWidget {
     return GestureDetector(
       onLongPress: () {
         HapticFeedback.mediumImpact();
-        onEdit?.call();
+        widget.onEdit?.call();
       },
       child: Opacity(
         opacity: cardOpacity,
@@ -91,9 +120,9 @@ class TaskCard extends StatelessWidget {
               // Vertically Centered Left Reorder Handle
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: dragIndex != null
+                child: widget.dragIndex != null
                     ? ReorderableDragStartListener(
-                        index: dragIndex!,
+                        index: widget.dragIndex!,
                         child: MouseRegion(
                           cursor: SystemMouseCursors.grab,
                           child: Icon(
@@ -158,7 +187,7 @@ class TaskCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: InkWell(
-                            onTap: onEdit,
+                            onTap: widget.onEdit,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -168,7 +197,7 @@ class TaskCard extends StatelessWidget {
                                   textAlign: RtlDetectionService.resolveAlignment(task.title),
                                   style: titleStyle,
                                 ),
-                                if (!isMini) ...[
+                                if (task.notes.trim().isNotEmpty) ...[
                                   const SizedBox(height: 4),
                                   Text(
                                     task.notes,
@@ -185,15 +214,20 @@ class TaskCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (onDelete != null)
+                        if (widget.onDelete != null)
                           IconButton(
                             icon: Icon(Icons.close, size: 16, color: palette.textDim),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
-                            onPressed: onDelete,
+                            onPressed: widget.onDelete,
                           ),
                       ],
                     ),
+
+                    if (task.checklist.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _buildChecklistSection(task, palette),
+                    ],
 
                     SizedBox(height: isMini ? 4 : 8),
                     Divider(color: const Color(0x0FFFFFFF), height: 1),
@@ -227,15 +261,15 @@ class TaskCard extends StatelessWidget {
                               if (task.category == TaskCategory.daily) ...[
                                 InkWell(
                                   onTap: () {
-                                    if (onPostponeOneDay != null) {
-                                      onPostponeOneDay!();
+                                    if (widget.onPostponeOneDay != null) {
+                                      widget.onPostponeOneDay!();
                                     } else if (task.status == TaskStatus.postponed) {
-                                      onStatusChange(TaskStatus.pending);
+                                      widget.onStatusChange(TaskStatus.pending);
                                     } else {
-                                      onStatusChange(TaskStatus.postponed);
+                                      widget.onStatusChange(TaskStatus.postponed);
                                     }
                                   },
-                                  onLongPress: onPostponeToDate,
+                                  onLongPress: widget.onPostponeToDate,
                                   borderRadius: BorderRadius.circular(6),
                                   child: Tooltip(
                                     triggerMode: TooltipTriggerMode.manual,
@@ -282,9 +316,9 @@ class TaskCard extends StatelessWidget {
                         ),
 
                         // Right side: Schedule / Assign or Demote to Backlog or Badge
-                        if (task.category == TaskCategory.general && (onScheduleForDate != null || onAssignToToday != null))
+                        if (task.category == TaskCategory.general && (widget.onScheduleForDate != null || widget.onAssignToToday != null))
                           InkWell(
-                            onTap: onScheduleForDate ?? onAssignToToday,
+                            onTap: widget.onScheduleForDate ?? widget.onAssignToToday,
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -305,7 +339,7 @@ class TaskCard extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    scheduleLabel ?? '⚡ Schedule',
+                                    widget.scheduleLabel ?? '⚡ Schedule',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -316,9 +350,9 @@ class TaskCard extends StatelessWidget {
                               ),
                             ),
                           )
-                        else if (task.category == TaskCategory.daily && onDemoteToBacklog != null)
+                        else if (task.category == TaskCategory.daily && widget.onDemoteToBacklog != null)
                           InkWell(
-                            onTap: onDemoteToBacklog,
+                            onTap: widget.onDemoteToBacklog,
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -362,6 +396,128 @@ class TaskCard extends StatelessWidget {
     );
   }
 
+  Widget _buildChecklistSection(Task task, VibePalette palette) {
+    final total = task.checklist.length;
+    final done = task.checklistDoneCount;
+    final allDone = task.isChecklistAllDone;
+    final progress = total == 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
+    final accent = allDone ? const Color(0xFF10B981) : palette.accentPrimary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          key: ValueKey('checklist_toggle_${task.id}'),
+          onTap: () => setState(() => _isChecklistExpanded = !_isChecklistExpanded),
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: palette.bgSurface.withValues(alpha: 0.7),
+              border: Border.all(
+                color: allDone ? const Color(0x4D10B981) : palette.borderSubtle,
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.checklist_rounded, size: 14, color: accent),
+                const SizedBox(width: 6),
+                Text(
+                  '$done/$total',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: allDone ? const Color(0xFF10B981) : palette.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 4,
+                      backgroundColor: palette.bgElevated,
+                      valueColor: AlwaysStoppedAnimation<Color>(accent),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  _isChecklistExpanded
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 16,
+                  color: palette.textDim,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_isChecklistExpanded) ...[
+          const SizedBox(height: 6),
+          for (final item in task.checklist)
+            InkWell(
+              key: ValueKey('checklist_item_${item.id}'),
+              onTap: widget.onToggleChecklistItem != null
+                  ? () => widget.onToggleChecklistItem!(item)
+                  : null,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                child: Directionality(
+                  textDirection: RtlDetectionService.resolveDirection(item.title),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
+                          color: item.isDone
+                              ? const Color(0xFF10B981)
+                              : palette.bgSurface,
+                          border: Border.all(
+                            color: item.isDone
+                                ? const Color(0xFF10B981)
+                                : palette.borderFocus,
+                            width: 1.5,
+                          ),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: item.isDone
+                            ? const Icon(
+                                Icons.check,
+                                size: 12,
+                                color: Colors.black,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          textAlign: RtlDetectionService.resolveAlignment(item.title),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: item.isDone ? palette.textDim : palette.textMain,
+                            decoration:
+                                item.isDone ? TextDecoration.lineThrough : null,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildStateButton({
     required String label,
     required bool isActive,
@@ -372,9 +528,9 @@ class TaskCard extends StatelessWidget {
     return InkWell(
       onTap: () {
         if (isActive) {
-          onStatusChange(TaskStatus.pending); // Toggle off back to pending
+          widget.onStatusChange(TaskStatus.pending); // Toggle off back to pending
         } else {
-          onStatusChange(targetStatus);
+          widget.onStatusChange(targetStatus);
         }
       },
       borderRadius: BorderRadius.circular(6),
@@ -389,7 +545,7 @@ class TaskCard extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.bold,
-            color: isActive ? activeFg : palette.textMuted,
+            color: isActive ? activeFg : widget.palette.textMuted,
           ),
         ),
       ),

@@ -180,6 +180,10 @@ class _ShamsiAgendaBannerState extends State<ShamsiAgendaBanner> {
     final monthName = _shamsiMonthNames[_selectedDate.month - 1];
     final weekdayName = _getWeekdayName(_selectedDate.weekDay);
     final monthLength = _selectedDate.monthLength;
+    // Jalali weekDay is 1-based (1 = Saturday/شنبه .. 7 = Friday/جمعه).
+    // Prepend leading blanks so day 1 aligns under its actual weekday column.
+    final firstWeekdayOffset =
+        Jalali(_selectedDate.year, _selectedDate.month, 1).weekDay - 1;
 
     return Container(
       decoration: BoxDecoration(
@@ -430,24 +434,25 @@ class _ShamsiAgendaBannerState extends State<ShamsiAgendaBanner> {
                   children: [
                     // Weekday headers
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: List.generate(7, (i) {
-                        final isFriday = i == 6; // Far left in RTL is Friday
-                        return Expanded(
-                          child: Center(
-                            child: Text(
-                              _persianWeekdays[i][0], // ش، ی، د، س، چ، پ، ج
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isFriday
-                                    ? const Color(0xFFEF4444)
-                                    : widget.palette.textDim,
+                      children: [
+                        for (int i = 0; i < 7; i++) ...[
+                          if (i > 0) const SizedBox(width: 3),
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                _persianWeekdays[i][0], // ش، ی، د، س، چ، پ، ج
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: i == 6 // Far left in RTL is Friday
+                                      ? const Color(0xFFEF4444)
+                                      : widget.palette.textDim,
+                                ),
                               ),
                             ),
                           ),
-                        );
-                      }),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 6),
 
@@ -462,9 +467,12 @@ class _ShamsiAgendaBannerState extends State<ShamsiAgendaBanner> {
                         crossAxisSpacing: 3,
                         mainAxisSpacing: 3,
                       ),
-                      itemCount: monthLength,
+                      itemCount: firstWeekdayOffset + monthLength,
                       itemBuilder: (context, index) {
-                        final dayNum = index + 1;
+                        if (index < firstWeekdayOffset) {
+                          return const SizedBox.shrink();
+                        }
+                        final dayNum = index - firstWeekdayOffset + 1;
                         final isSelected = dayNum == _selectedDate.day;
                         final dotColor = _resolveDotColor(_selectedDate.month, dayNum);
                         final todayJalali = Jalali.now();

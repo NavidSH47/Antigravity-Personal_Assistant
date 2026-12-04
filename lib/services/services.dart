@@ -10,6 +10,7 @@ export 'reorder_service.dart';
 export 'rtl_detection_service.dart';
 export 'sentence_case_service.dart';
 export 'storage_service.dart';
+export 'task_checklist_service.dart';
 export 'task_reschedule_service.dart';
 export 'task_stream_flow_service.dart';
 export 'title_case_service.dart';
