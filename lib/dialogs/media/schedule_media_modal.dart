@@ -16,13 +16,19 @@ class ScheduleMediaModal {
     required Function(Task task, String notificationMessage) onTaskScheduled,
   }) {
     final remaining = MediaGoalSyncService.remainingUnits(item);
+    final steps = MediaGoalSyncService.calculateIncrementSteps(item.progressTotal);
     double initialAmount = 1.0;
     if (item.type == MediaType.book) {
-      initialAmount = remaining >= 25 ? 25.0 : remaining;
+      final preferred = item.progressTotal >= 25 ? 25.0 : steps[0].toDouble();
+      initialAmount = remaining >= preferred ? preferred : remaining;
     } else if (item.type == MediaType.movie) {
-      initialAmount = remaining >= 30 ? 30.0 : remaining;
+      final preferred = item.progressTotal >= 30 ? 30.0 : steps[0].toDouble();
+      initialAmount = remaining >= preferred ? preferred : remaining;
     } else {
-      initialAmount = remaining >= 3 ? 3.0 : (remaining > 0 ? remaining : 1.0);
+      final preferred = item.progressTotal >= 3 ? 3.0 : steps[0].toDouble();
+      initialAmount = remaining >= preferred
+          ? preferred
+          : (remaining > 0 ? remaining : 1.0);
     }
     if (initialAmount <= 0 && remaining > 0) initialAmount = 1.0;
 
@@ -137,24 +143,15 @@ class ScheduleMediaModal {
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        ActionChip(
-                          label: const Text('+5'),
-                          labelStyle: TextStyle(fontSize: 11, color: palette.textMain),
-                          backgroundColor: palette.bgSurface,
-                          onPressed: remaining >= 5 ? () => selectIncrement(5) : null,
-                        ),
-                        ActionChip(
-                          label: const Text('+10'),
-                          labelStyle: TextStyle(fontSize: 11, color: palette.textMain),
-                          backgroundColor: palette.bgSurface,
-                          onPressed: remaining >= 10 ? () => selectIncrement(10) : null,
-                        ),
-                        ActionChip(
-                          label: const Text('+25'),
-                          labelStyle: TextStyle(fontSize: 11, color: palette.textMain),
-                          backgroundColor: palette.bgSurface,
-                          onPressed: remaining >= 25 ? () => selectIncrement(25) : null,
-                        ),
+                        for (final step in steps)
+                          ActionChip(
+                            label: Text('+$step'),
+                            labelStyle: TextStyle(fontSize: 11, color: palette.textMain),
+                            backgroundColor: palette.bgSurface,
+                            onPressed: remaining >= step
+                                ? () => selectIncrement(step.toDouble())
+                                : null,
+                          ),
                         ActionChip(
                           label: Text('Finish (${MediaGoalSyncService.formatUnits(remaining)})'),
                           labelStyle: TextStyle(fontSize: 11, color: palette.accentPrimary),

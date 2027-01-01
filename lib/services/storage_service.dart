@@ -5,6 +5,7 @@ import '../models/shamsi_event.dart';
 import '../models/media_item.dart';
 import '../theme/app_theme.dart';
 import 'media_label_service.dart';
+import 'media_sort_service.dart';
 
 class StorageService {
   static const String _keyTasks = 'nsh_tasks_v1';
@@ -16,6 +17,7 @@ class StorageService {
   static const String _keyActiveLabels = 'nsh_active_labels_v1';
   static const String _keyDeletedEventIds = 'nsh_deleted_event_ids_v1';
   static const String _keyMediaSort = 'nsh_media_sort_v1';
+  static const String _keyMediaSortAscending = 'nsh_media_sort_asc_v1';
   static const String _keyFontSizeScale = 'nsh_font_size_scale_v1';
   static const String _keyChecklistDisplayMode = 'nsh_checklist_display_mode_v1';
 
@@ -154,6 +156,17 @@ class StorageService {
 
   Future<void> saveMediaSort(String sort) async {
     await _prefs.setString(_keyMediaSort, sort);
+  }
+
+  bool loadMediaSortAscending([String? fallbackSort]) {
+    final saved = _prefs.getBool(_keyMediaSortAscending);
+    if (saved != null) return saved;
+    final sort = fallbackSort ?? loadMediaSort();
+    return MediaSortService.defaultAscendingFor(sort);
+  }
+
+  Future<void> saveMediaSortAscending(bool ascending) async {
+    await _prefs.setBool(_keyMediaSortAscending, ascending);
   }
 
   // --- FONT SIZE SCALE ---

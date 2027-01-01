@@ -13,10 +13,12 @@ import '../services/task_stream_flow_service.dart';
 import '../services/reorder_service.dart';
 import '../services/media_goal_sync_service.dart';
 import '../services/media_label_service.dart';
+import '../services/media_sort_service.dart';
 import '../widgets/settings_drawer.dart';
 import '../dialogs/dialogs.dart';
 import 'daily_pulse_view.dart';
 import 'entertainment_view.dart';
+import 'statistics_view.dart';
 
 class HomeScreen extends StatefulWidget {
   final StorageService storage;
@@ -53,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late PageController _pageController;
   String _mediaFilter = 'all';
   String _mediaSort = 'custom';
+  bool _isMediaSortAscending = false;
   bool _isMediaGrid = false;
   bool _isDailyFocusCollapsed = false;
   bool _isBacklogCollapsed = false;
@@ -80,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final ScrollController _scrollController = ScrollController();
   final ScrollController _entertainmentScrollController = ScrollController();
+  final ScrollController _statisticsScrollController = ScrollController();
   final GlobalKey _focusSectionKey = GlobalKey();
   final GlobalKey _backlogSectionKey = GlobalKey();
   final GlobalKey _activeMediaKey = GlobalKey();
@@ -100,8 +104,24 @@ class _HomeScreenState extends State<HomeScreen> {
     _activeLabels = widget.storage.loadActiveLabels();
     _isMediaGrid = widget.storage.loadMediaViewMode() == 'grid';
     _mediaSort = widget.storage.loadMediaSort();
+    _isMediaSortAscending = widget.storage.loadMediaSortAscending(_mediaSort);
     _fallbackChecklistDisplayMode = widget.storage.loadChecklistDisplayMode();
-    _pageController = PageController(initialPage: _currentTab == 'notes' ? 0 : 1);
+    _pageController = PageController(
+      initialPage: _currentTab == 'notes'
+          ? 0
+          : (_currentTab == 'entertainment' ? 1 : 2),
+    );
+  }
+
+  void _switchToTab(String tab, int pageIndex) {
+    setState(() => _currentTab = tab);
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        pageIndex,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+      );
+    }
   }
 
   @override
@@ -110,6 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _dragAutoScrollTimer?.cancel();
     _scrollController.dispose();
     _entertainmentScrollController.dispose();
+    _statisticsScrollController.dispose();
     super.dispose();
   }
 
@@ -638,30 +659,11 @@ class _HomeScreenState extends State<HomeScreen> {
     ..sort(compareTaskExecutionState);
 
   void _sortMediaBySelectedSorter(List<MediaItem> list) {
-    switch (_mediaSort) {
-      case 'score':
-        list.sort((a, b) => (b.score ?? 0).compareTo(a.score ?? 0));
-        break;
-      case 'progress':
-        list.sort((a, b) {
-          final cmpPercent = b.progressPercent.compareTo(a.progressPercent);
-          if (cmpPercent != 0) return cmpPercent;
-          final cmpCurrent = b.progressCurrent.compareTo(a.progressCurrent);
-          if (cmpCurrent != 0) return cmpCurrent;
-          return b.progressTotal.compareTo(a.progressTotal);
-        });
-        break;
-      case 'year':
-        list.sort((a, b) => b.releaseYear.compareTo(a.releaseYear));
-        break;
-      case 'name':
-        list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-        break;
-      case 'custom':
-      default:
-        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        break;
-    }
+    MediaSortService.sortItems(
+      list,
+      _mediaSort,
+      ascending: _isMediaSortAscending,
+    );
   }
 
   List<MediaItem> get _filteredMediaItems {
@@ -815,32 +817,21 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: _buildSegmentButton(
                             label: '📝 Daily Pulse',
                             isActive: _currentTab == 'notes',
-                            onTap: () {
-                              setState(() => _currentTab = 'notes');
-                              if (_pageController.hasClients) {
-                                _pageController.animateToPage(
-                                  0,
-                                  duration: const Duration(milliseconds: 250),
-                                  curve: Curves.easeInOut,
-                                );
-                              }
-                            },
+                            onTap: () => _switchToTab('notes', 0),
                           ),
                         ),
                         Expanded(
                           child: _buildSegmentButton(
                             label: '🎬 Entertainment',
                             isActive: _currentTab == 'entertainment',
-                            onTap: () {
-                              setState(() => _currentTab = 'entertainment');
-                              if (_pageController.hasClients) {
-                                _pageController.animateToPage(
-                                  1,
-                                  duration: const Duration(milliseconds: 250),
-                                  curve: Curves.easeInOut,
-                                );
-                              }
-                            },
+                            onTap: () => _switchToTab('entertainment', 1),
+                          ),
+                        ),
+                        Expanded(
+                          child: _buildSegmentButton(
+                            label: '📊 Statistics',
+                            isActive: _currentTab == 'statistics',
+                            onTap: () => _switchToTab('statistics', 2),
                           ),
                         ),
                       ],
@@ -854,7 +845,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 controller: _pageController,
                 onPageChanged: (index) {
                   setState(() {
-                    _currentTab = index == 0 ? 'notes' : 'entertainment';
+                    if (index == 0) {
+                      _currentTab = 'notes';
+                    } else if (index == 1) {
+                      _currentTab = 'entertainment';
+                    } else {
+                      _currentTab = 'statistics';
+                    }
                   });
                 },
                 physics: const ClampingScrollPhysics(),
@@ -926,6 +923,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     mediaList: _filteredMediaItems,
                     mediaFilter: _mediaFilter,
                     mediaSort: _mediaSort,
+                    isSortAscending: _isMediaSortAscending,
                     isMediaGrid: _isMediaGrid,
                     scrollController: _entertainmentScrollController,
                     activeMediaKey: _activeMediaKey,
@@ -933,8 +931,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     finishedMediaKey: _finishedMediaKey,
                     onFilterChanged: (filter) => setState(() => _mediaFilter = filter),
                     onSortChanged: (sort) {
-                      setState(() => _mediaSort = sort);
-                      widget.storage.saveMediaSort(sort);
+                      setState(() {
+                        if (sort == _mediaSort) {
+                          _isMediaSortAscending = !_isMediaSortAscending;
+                        } else {
+                          _mediaSort = sort;
+                          _isMediaSortAscending =
+                              MediaSortService.defaultAscendingFor(sort);
+                        }
+                      });
+                      widget.storage.saveMediaSort(_mediaSort);
+                      widget.storage
+                          .saveMediaSortAscending(_isMediaSortAscending);
+                    },
+                    onToggleSortDirection: () {
+                      setState(() {
+                        _isMediaSortAscending = !_isMediaSortAscending;
+                      });
+                      widget.storage
+                          .saveMediaSortAscending(_isMediaSortAscending);
                     },
                     onToggleViewMode: (isGrid) {
                       setState(() => _isMediaGrid = isGrid);
@@ -950,6 +965,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     onEditMedia: _showEditMediaDialog,
                     onDeleteMedia: _removeMediaItem,
                   ),
+                  StatisticsView(
+                    palette: _palette,
+                    mediaItems: List<MediaItem>.unmodifiable(_mediaItems),
+                    scrollController: _statisticsScrollController,
+                    onOpenMediaDetail: _showEditMediaDialog,
+                    onNavigateToEntertainment: () =>
+                        _switchToTab('entertainment', 1),
+                  ),
                 ],
               ),
             ),
@@ -964,33 +987,42 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool isActive,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(9),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: isActive ? _palette.bgSurface : Colors.transparent,
-          border: isActive
-              ? Border.all(color: _palette.borderSubtle)
-              : null,
-          borderRadius: BorderRadius.circular(9),
-          boxShadow: isActive
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 4,
-                  ),
-                ]
-              : null,
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: isActive ? _palette.textMain : _palette.textMuted,
+    return Semantics(
+      button: true,
+      selected: isActive,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          decoration: BoxDecoration(
+            color: isActive ? _palette.bgSurface : Colors.transparent,
+            border: isActive
+                ? Border.all(color: _palette.borderSubtle)
+                : null,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 4,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: isActive ? _palette.textMain : _palette.textMuted,
+                ),
+              ),
             ),
           ),
         ),

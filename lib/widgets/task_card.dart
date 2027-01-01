@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/task.dart';
 import '../theme/app_theme.dart';
 import '../services/rtl_detection_service.dart';
+import '../dialogs/tasks/confirm_remove_task_dialog.dart';
 
 class TaskCard extends StatefulWidget {
   final Task task;
@@ -219,7 +220,8 @@ class _TaskCardState extends State<TaskCard> {
                             icon: Icon(Icons.close, size: 16, color: palette.textDim),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
-                            onPressed: widget.onDelete,
+                            tooltip: 'Remove Task',
+                            onPressed: () => _confirmDelete(context),
                           ),
                       ],
                     ),
@@ -515,6 +517,16 @@ class _TaskCardState extends State<TaskCard> {
             ),
         ],
       ],
+    );
+  }
+
+  void _confirmDelete(BuildContext context) {
+    if (widget.onDelete == null) return;
+    ConfirmRemoveTaskDialog.show(
+      context: context,
+      palette: widget.palette,
+      task: widget.task,
+      onConfirmed: widget.onDelete!,
     );
   }
 

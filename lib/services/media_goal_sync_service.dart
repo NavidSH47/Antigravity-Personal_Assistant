@@ -9,6 +9,23 @@ class MediaGoalSyncService {
     return remaining < 0 ? 0.0 : remaining;
   }
 
+  /// Calculates 3 dynamic increment steps (~5%, 10%, 30% of [total]).
+  /// Ensures each step is at least 1 and strictly greater than the prior step.
+  static List<int> calculateIncrementSteps(double total) {
+    if (total <= 0) return const [1, 2, 3];
+    const percentages = [0.05, 0.10, 0.30];
+    final steps = <int>[];
+    for (final pct in percentages) {
+      int step = (total * pct).round();
+      if (step < 1) step = 1;
+      if (steps.isNotEmpty && step <= steps.last) {
+        step = steps.last + 1;
+      }
+      steps.add(step);
+    }
+    return steps;
+  }
+
   /// Formats double unit amount cleanly (e.g. 25.0 -> '25', 2.5 -> '2.5').
   static String formatUnits(double amount) {
     if (amount == amount.roundToDouble()) {

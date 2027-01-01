@@ -38,6 +38,9 @@ import 'package:nsh_assistant/widgets/task_checklist_editor.dart';
 import 'dart:async';
 import 'package:nsh_assistant/widgets/rtl_aware_text_field.dart';
 import 'package:nsh_assistant/services/wikipedia_service.dart';
+import 'package:nsh_assistant/services/media_sort_service.dart';
+import 'package:nsh_assistant/dialogs/media/schedule_media_modal.dart';
+import 'package:nsh_assistant/dialogs/media/update_progress_dialog.dart';
 import 'package:nsh_assistant/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -4230,6 +4233,400 @@ void main() {
         expect(find.text('2/3'), findsOneWidget);
         expect(find.text('Rehearse'), findsNothing);
       });
+    });
+  });
+
+  group('33. Task Remove Confirmation, Entertainment Sort Toggle, & Dynamic Increments', () {
+    final palette = AppTheme.vibes[ThemeVibe.deepAmethyst]!;
+
+    testWidgets('TaskCard delete button requires confirmation before invoking onDelete', (tester) async {
+      bool deleted = false;
+      final task = Task(
+        id: 'del_1',
+        title: 'Buy coffee beans',
+        category: TaskCategory.daily,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TaskCard(
+              task: task,
+              palette: palette,
+              onStatusChange: (_) {},
+              onDelete: () => deleted = true,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Remove Task'), findsOneWidget);
+      expect(
+        find.text('Are you sure you want to remove "Buy coffee beans"?'),
+        findsOneWidget,
+      );
+      expect(deleted, isFalse);
+
+      // Cancel preserves task
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Cancel'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(deleted, isFalse);
+      expect(find.text('Remove Task'), findsNothing);
+
+      // Confirm invokes onDelete
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Remove'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(deleted, isTrue);
+    });
+
+    testWidgets('HomeScreen task removal confirms in dialog and updates storage only on Remove', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.init();
+      await storage.saveTasks([
+        Task(
+          id: 'home_del_1',
+          title: 'Confirm me',
+          category: TaskCategory.daily,
+        ),
+      ]);
+
+      await tester.pumpWidget(NSHAssistantApp(storage: storage));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm me'), findsOneWidget);
+
+      // Tap delete -> Cancel
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Task'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Cancel'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm me'), findsOneWidget);
+      expect(storage.loadTasks().length, 1);
+
+      // Tap delete -> Remove
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Remove'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm me'), findsNothing);
+      expect(storage.loadTasks(), isEmpty);
+    });
+
+    test('MediaSortService uses direction-neutral labels and sorts ascending/descending', () {
+      expect(MediaSortService.labelFor('custom'), 'Date Added');
+      expect(MediaSortService.labelFor('score'), 'Score');
+      expect(MediaSortService.labelFor('progress'), 'Progress');
+      expect(MediaSortService.labelFor('year'), 'Release Year');
+      expect(MediaSortService.labelFor('name'), 'Name');
+
+      expect(MediaSortService.defaultAscendingFor('score'), isFalse);
+      expect(MediaSortService.defaultAscendingFor('name'), isTrue);
+
+      final items = [
+        MediaItem(
+          id: '1',
+          type: MediaType.book,
+          title: 'Bravo',
+          releaseYear: 2020,
+          progressCurrent: 5,
+          progressTotal: 10,
+          score: 7.0,
+          createdAt: DateTime(2025, 1, 2),
+        ),
+        MediaItem(
+          id: '2',
+          type: MediaType.book,
+          title: 'Alpha',
+          releaseYear: 2024,
+          progressCurrent: 80,
+          progressTotal: 100,
+          score: 9.5,
+          createdAt: DateTime(2025, 1, 3),
+        ),
+        MediaItem(
+          id: '3',
+          type: MediaType.book,
+          title: 'Charlie',
+          releaseYear: 2018,
+          progressCurrent: 20,
+          progressTotal: 100,
+          score: 4.0,
+          createdAt: DateTime(2025, 1, 1),
+        ),
+      ];
+
+      final byScoreDesc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byScoreDesc, 'score', ascending: false);
+      expect(byScoreDesc.map((e) => e.id).toList(), ['2', '1', '3']);
+
+      final byScoreAsc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byScoreAsc, 'score', ascending: true);
+      expect(byScoreAsc.map((e) => e.id).toList(), ['3', '1', '2']);
+
+      final byNameAsc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byNameAsc, 'name', ascending: true);
+      expect(byNameAsc.map((e) => e.id).toList(), ['2', '1', '3']);
+
+      final byNameDesc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byNameDesc, 'name', ascending: false);
+      expect(byNameDesc.map((e) => e.id).toList(), ['3', '1', '2']);
+
+      final byYearAsc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byYearAsc, 'year', ascending: true);
+      expect(byYearAsc.map((e) => e.id).toList(), ['3', '1', '2']);
+
+      final byProgressAsc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byProgressAsc, 'progress', ascending: true);
+      expect(byProgressAsc.map((e) => e.id).toList(), ['3', '1', '2']);
+
+      final byDateAsc = List<MediaItem>.from(items);
+      MediaSortService.sortItems(byDateAsc, 'custom', ascending: true);
+      expect(byDateAsc.map((e) => e.id).toList(), ['3', '1', '2']);
+    });
+
+    testWidgets('Entertainment sort pill shows neutral labels and one tap flips descending/ascending', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.init();
+      await storage.saveTasks([]);
+      await storage.saveMediaItems([
+        MediaItem(
+          id: 's1',
+          type: MediaType.movie,
+          title: 'Low Rated',
+          releaseYear: 2021,
+          progressCurrent: 10,
+          progressTotal: 100,
+          score: 4.0,
+        ),
+        MediaItem(
+          id: 's2',
+          type: MediaType.movie,
+          title: 'High Rated',
+          releaseYear: 2023,
+          progressCurrent: 50,
+          progressTotal: 100,
+          score: 9.0,
+        ),
+      ]);
+
+      await tester.pumpWidget(NSHAssistantApp(storage: storage));
+      await tester.pumpAndSettle();
+
+      // Switch to Entertainment tab
+      await tester.tap(find.text('🎬 Entertainment'));
+      await tester.pumpAndSettle();
+
+      // Default sort label is Date Added (not Recently Added)
+      expect(find.text('Date Added'), findsOneWidget);
+      expect(find.text('Recently Added'), findsNothing);
+
+      // Open sort menu and verify updated titles, then select Score
+      await tester.tap(find.byKey(const ValueKey('sort_type_menu_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Score'), findsOneWidget);
+      expect(find.text('Progress'), findsOneWidget);
+      expect(find.text('Release Year'), findsOneWidget);
+      expect(find.text('Name'), findsOneWidget);
+      expect(find.text('Highest Score'), findsNothing);
+      expect(find.text('Most Progress'), findsNothing);
+      expect(find.text('Name (A-Z)'), findsNothing);
+
+      await tester.tap(find.text('Score'));
+      await tester.pumpAndSettle();
+
+      expect(storage.loadMediaSort(), 'score');
+      expect(storage.loadMediaSortAscending('score'), isFalse);
+      expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
+
+      // Descending: High Rated appears above Low Rated
+      final highYDesc = tester.getTopLeft(find.text('High Rated')).dy;
+      final lowYDesc = tester.getTopLeft(find.text('Low Rated')).dy;
+      expect(highYDesc, lessThan(lowYDesc));
+
+      // One tap on sort type toggles to ascending
+      await tester.tap(find.byKey(const ValueKey('sort_direction_toggle')));
+      await tester.pumpAndSettle();
+
+      expect(storage.loadMediaSortAscending('score'), isTrue);
+      expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+
+      // Ascending: Low Rated appears above High Rated
+      final lowYAsc = tester.getTopLeft(find.text('Low Rated')).dy;
+      final highYAsc = tester.getTopLeft(find.text('High Rated')).dy;
+      expect(lowYAsc, lessThan(highYAsc));
+
+      // One more tap toggles back to descending
+      await tester.tap(find.byKey(const ValueKey('sort_direction_toggle')));
+      await tester.pumpAndSettle();
+      expect(storage.loadMediaSortAscending('score'), isFalse);
+      expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
+    });
+
+    test('MediaGoalSyncService.calculateIncrementSteps computes 5%, 10%, 30% with collision bump', () {
+      expect(MediaGoalSyncService.calculateIncrementSteps(10), [1, 2, 3]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(100), [5, 10, 30]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(200), [10, 20, 60]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(303), [15, 30, 91]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(20), [1, 2, 6]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(12), [1, 2, 4]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(1), [1, 2, 3]);
+      expect(MediaGoalSyncService.calculateIncrementSteps(0), [1, 2, 3]);
+    });
+
+    testWidgets('ScheduleMediaModal uses dynamic increment chips (+1, +2, +3 for 10 units)', (tester) async {
+      final item10 = MediaItem(
+        id: 'sch_10',
+        type: MediaType.tvShow,
+        title: 'Mini Series',
+        releaseYear: 2024,
+        progressCurrent: 0,
+        progressTotal: 10,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => ScheduleMediaModal.show(
+                  context: context,
+                  palette: palette,
+                  item: item10,
+                  currentTaskCount: 0,
+                  onTaskScheduled: (_, _) {},
+                ),
+                child: const Text('Open Schedule'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Schedule'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('+1'), findsOneWidget);
+      expect(find.text('+2'), findsOneWidget);
+      expect(find.text('+3'), findsOneWidget);
+      expect(find.text('Finish (10)'), findsOneWidget);
+      expect(find.text('+5'), findsNothing);
+      expect(find.text('+25'), findsNothing);
+
+      // Initial amount is 3; tapping +2 makes it 5
+      await tester.tap(find.text('+2'));
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      expect(field.controller?.text, '5');
+    });
+
+    testWidgets('UpdateProgressDialog opened from score/progress shows dynamic increment buttons and updates count', (tester) async {
+      MediaItem latestItem = MediaItem(
+        id: 'upd_10',
+        type: MediaType.tvShow,
+        title: 'Short Show',
+        releaseYear: 2024,
+        progressCurrent: 3,
+        progressTotal: 10,
+        score: 8.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => MediaCard(
+                item: latestItem,
+                palette: palette,
+                onToggleOnHold: (_) {},
+                onUpdateProgress: () {
+                  UpdateProgressDialog.show(
+                    context: context,
+                    palette: palette,
+                    item: latestItem,
+                    onProgressUpdated: (updated) {
+                      setState(() => latestItem = updated);
+                    },
+                  );
+                },
+                onEditCover: () {},
+                onScheduleToday: () {},
+                onEditNotes: () {},
+                onEditLabels: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Tap progress bar to open UpdateProgressDialog
+      await tester.tap(find.text('30%'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Update: Short Show'), findsOneWidget);
+      expect(find.text('+1'), findsOneWidget);
+      expect(find.text('+2'), findsOneWidget);
+      expect(find.text('+3'), findsOneWidget);
+      expect(find.text('Finish (7)'), findsOneWidget);
+
+      // Tap +2 -> current becomes 5, Finish becomes Finish (5)
+      await tester.tap(find.text('+2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Finish (5)'), findsOneWidget);
+
+      // Save -> persists 5/10 (50%)
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(latestItem.progressCurrent, 5);
+      expect(find.text('50%'), findsOneWidget);
+
+      // Tap score badge to reopen UpdateProgressDialog and test dynamic total recalculation
+      await tester.tap(find.text('⭐ 8.0 / 10'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Finish (5)'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(1), '100');
+      await tester.pumpAndSettle();
+
+      expect(find.text('+5'), findsOneWidget);
+      expect(find.text('+10'), findsOneWidget);
+      expect(find.text('+30'), findsOneWidget);
+      expect(find.text('Finish (95)'), findsOneWidget);
+
+      await tester.tap(find.text('+10'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(latestItem.progressCurrent, 15);
+      expect(latestItem.progressTotal, 100);
     });
   });
 }

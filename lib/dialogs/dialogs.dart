@@ -1,4 +1,5 @@
 export 'tasks/add_task_modal.dart';
+export 'tasks/confirm_remove_task_dialog.dart';
 export 'tasks/edit_task_dialog.dart';
 export 'tasks/postpone_picker_modal.dart';
 export 'events/add_custom_event_dialog.dart';

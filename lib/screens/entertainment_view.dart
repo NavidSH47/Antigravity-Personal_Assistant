@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/media_item.dart';
 import '../theme/app_theme.dart';
+import '../services/media_sort_service.dart';
 import '../widgets/media_card.dart';
 import '../widgets/fast_scroll_rail.dart';
 
@@ -9,6 +10,7 @@ class EntertainmentView extends StatelessWidget {
   final List<MediaItem> mediaList;
   final String mediaFilter;
   final String mediaSort;
+  final bool? isSortAscending;
   final bool isMediaGrid;
   final ScrollController scrollController;
   final GlobalKey activeMediaKey;
@@ -17,6 +19,7 @@ class EntertainmentView extends StatelessWidget {
 
   final ValueChanged<String> onFilterChanged;
   final ValueChanged<String> onSortChanged;
+  final VoidCallback? onToggleSortDirection;
   final ValueChanged<bool> onToggleViewMode;
   final VoidCallback onAddMedia;
   final Function(MediaItem, bool) onToggleOnHold;
@@ -34,6 +37,7 @@ class EntertainmentView extends StatelessWidget {
     required this.mediaList,
     required this.mediaFilter,
     required this.mediaSort,
+    this.isSortAscending,
     required this.isMediaGrid,
     required this.scrollController,
     required this.activeMediaKey,
@@ -41,6 +45,7 @@ class EntertainmentView extends StatelessWidget {
     required this.finishedMediaKey,
     required this.onFilterChanged,
     required this.onSortChanged,
+    this.onToggleSortDirection,
     required this.onToggleViewMode,
     required this.onAddMedia,
     required this.onToggleOnHold,
@@ -197,18 +202,28 @@ class EntertainmentView extends StatelessWidget {
   }
 
   Widget _buildControlsRow() {
+    final effectiveAscending =
+        isSortAscending ?? MediaSortService.defaultAscendingFor(mediaSort);
+    final sortLabel = MediaSortService.labelFor(mediaSort);
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          'Tracking ${mediaList.length} Items',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: palette.textMuted,
+        Flexible(
+          child: Text(
+            'Tracking ${mediaList.length} Items',
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: palette.textMuted,
+            ),
           ),
         ),
+        const SizedBox(width: 6),
         Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               padding: const EdgeInsets.all(2),
@@ -266,43 +281,111 @@ class EntertainmentView extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: mediaSort,
-                dropdownColor: palette.bgElevated,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: palette.textMain,
-                  fontWeight: FontWeight.w600,
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'custom',
-                    child: Text('Recently Added'),
+            const SizedBox(width: 6),
+            Container(
+              decoration: BoxDecoration(
+                color: palette.bgElevated,
+                border: Border.all(color: palette.borderSubtle),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Tooltip(
+                    message: effectiveAscending
+                        ? 'Ascending (tap to switch to descending)'
+                        : 'Descending (tap to switch to ascending)',
+                    child: InkWell(
+                      key: const ValueKey('sort_direction_toggle'),
+                      onTap: onToggleSortDirection,
+                      borderRadius: const BorderRadius.horizontal(
+                        left: Radius.circular(7),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              effectiveAscending
+                                  ? Icons.arrow_upward_rounded
+                                  : Icons.arrow_downward_rounded,
+                              size: 13,
+                              color: palette.accentPrimary,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              sortLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: palette.textMain,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  DropdownMenuItem(
-                    value: 'score',
-                    child: Text('Highest Score'),
+                  Container(
+                    width: 1,
+                    height: 16,
+                    color: palette.borderSubtle,
                   ),
-                  DropdownMenuItem(
-                    value: 'progress',
-                    child: Text('Most Progress'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'year',
-                    child: Text('Release Year'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'name',
-                    child: Text('Name (A-Z)'),
+                  PopupMenuButton<String>(
+                    key: const ValueKey('sort_type_menu_button'),
+                    tooltip: 'Change sort type',
+                    color: palette.bgElevated,
+                    initialValue: mediaSort,
+                    onSelected: onSortChanged,
+                    padding: EdgeInsets.zero,
+                    itemBuilder: (context) => MediaSortService.sortOptions.map((opt) {
+                      final isSelected = opt.key == mediaSort;
+                      return PopupMenuItem<String>(
+                        value: opt.key,
+                        height: 36,
+                        child: Row(
+                          children: [
+                            Icon(
+                              isSelected ? Icons.check : Icons.circle_outlined,
+                              size: 14,
+                              color: isSelected
+                                  ? palette.accentPrimary
+                                  : Colors.transparent,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              opt.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: isSelected
+                                    ? palette.accentPrimary
+                                    : palette.textMain,
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 4,
+                      ),
+                      child: Icon(
+                        Icons.arrow_drop_down,
+                        size: 16,
+                        color: palette.textMuted,
+                      ),
+                    ),
                   ),
                 ],
-                onChanged: (val) {
-                  if (val != null) {
-                    onSortChanged(val);
-                  }
-                },
               ),
             ),
             const SizedBox(width: 6),
